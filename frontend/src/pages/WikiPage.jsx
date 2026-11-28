@@ -5,8 +5,8 @@ import ConfirmChangesTwoColumnLayout from "../components/ConfirmChangesTwoColumn
 import { useConfirm } from "../components/ConfirmProvider";
 import HiddenViewBanner from "../components/HiddenViewBanner";
 import { useRefetchWhenActive } from "../components/PersistentView";
-import SearchPanel from "../components/SearchPanel";
 import SearchToggleButton from "../components/SearchToggleButton";
+import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import SidebarSection from "../components/SidebarSection";
 import TitleBarAddButton from "../components/TitleBarAddButton";
 import Tooltip from "../components/Tooltip";
@@ -106,7 +106,7 @@ function WikiPage({
   selectedPathRef.current = selectedPath;
   pagesRef.current = pages;
   isEditingRef.current = isEditing;
-  const { history, favorites, toggleFavorite, isFavorite, pushHistory } = useSearchPrefs("wiki");
+  const { pushHistory } = useSearchPrefs("wiki");
 
   const queryParams = useMemo(() => {
     const base = chipsToWikiQueryParams(searchChips);
@@ -1117,31 +1117,24 @@ function WikiPage({
         <SidebarSection title="Wiki" titleRight={sidebarTitleRight} toolbar={wikiToolbar} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {searchOpen ? (
-          <SearchPanel
-            searchKeys={wikiSearchKeys()}
-            freeTextSearchKey="q"
-            freeTextPlaceholder="Search by title or id…"
-            filterOptions={{ tags: allWikiTags }}
-            onSearch={handleSearch}
-            onClose={handleCloseSearch}
-            history={history}
-            favorites={favorites}
-            onToggleFavorite={toggleFavorite}
-            isFavorite={isFavorite}
-            resultsContent={treeBody}
+        {archivedViewOpen ? (
+          <HiddenViewBanner
+            label="Archived"
+            tooltip="Only archived wiki pages are shown. Click the toolbar button to go back to the main tree."
           />
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {archivedViewOpen ? (
-              <HiddenViewBanner
-                label="Archived"
-                tooltip="Only archived wiki pages are shown. Click the toolbar button to go back to the main tree."
-              />
-            ) : null}
-            <div className="min-h-0 flex-1 overflow-hidden">{treeBody}</div>
-          </div>
-        )}
+        ) : null}
+        {searchOpen && !archivedViewOpen ? (
+          <TreeQuerySearchBar
+            searchKeys={wikiSearchKeys()}
+            filterOptions={{ tags: allWikiTags }}
+            chips={searchChips}
+            onChipsChange={handleSearch}
+            placeholder="status: draft · tag: guide · free text"
+          />
+        ) : null}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-hidden">{treeBody}</div>
+        </div>
       </div>
       {sidebarFooter != null ? (
         <div

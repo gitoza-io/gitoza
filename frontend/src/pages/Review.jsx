@@ -54,8 +54,8 @@ import DetailPanel from "../components/DetailPanel";
 import RunSummaryPanel from "../components/RunSummaryPanel";
 import { SidebarEmpty, SidebarLoading } from "../components/SidebarSection";
 import TreeToolbar from "../components/TreeToolbar";
-import SearchPanel from "../components/SearchPanel";
 import SearchToggleButton from "../components/SearchToggleButton";
+import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import CaseDetailView from "../components/CaseDetailView";
 import PageMessage from "../components/PageMessage";
 import DetailPanelEmpty from "../components/DetailPanelEmpty";
@@ -71,6 +71,7 @@ import {
   hydrateSearchRunCaseSelection,
   resolveRunIdForCaseSelection,
 } from "../utils/hydrateSearchRunCaseSelection";
+import { withParamSearchKeys } from "../utils/querySearch";
 
 const REVIEW_STORAGE_KEYS = {
   treeWidth: "review.col.treeWidth",
@@ -378,9 +379,9 @@ function Review({
 
   const caseListWindowEnabled = useMemo(() => {
     if (listMode !== "case" || loading) return false;
-    if (reviewSearchOpen && listMode === "case") return caseSearchActive;
+    if (reviewSearchOpen) return true;
     return Boolean(caseFolderPath);
-  }, [listMode, loading, reviewSearchOpen, caseSearchActive, caseFolderPath]);
+  }, [listMode, loading, reviewSearchOpen, caseFolderPath]);
 
   const caseListWindow = useCaseListWindow({
     repoSlug: activeRepoSlug,
@@ -755,6 +756,15 @@ function Review({
     setReviewSearchChips(chips);
   }, [listMode, runPrefs, casePrefs]);
 
+  const effectiveCaseSearchKeys = useMemo(
+    () => withParamSearchKeys(CASE_SEARCH_KEYS, filterOptions),
+    [filterOptions],
+  );
+  const effectiveRunSearchKeys = useMemo(
+    () => withParamSearchKeys(runSearchKeys(), runFilterOptions),
+    [runFilterOptions],
+  );
+
   const handleCloseReviewSearch = useCallback(() => {
     const folderFromSearch = listMode === "run" ? runSearchFolderPath : null;
     setReviewSearchChips([]);
@@ -899,15 +909,35 @@ function Review({
     ) : null;
 
   const caseSearchSidebarTree = useMemo(() => {
-    if (!caseSearchActive) return null;
-    if (caseSearchTree.length > 0) {
+    if (caseSearchActive) {
+      if (caseSearchTree.length > 0) {
+        return (
+          <RepositoryFolderTree
+            tree={caseSearchTree}
+            selectedFolderPath={caseSearchFolderPath}
+            onSelectFolder={handleSelectCaseSearchFolder}
+            expanded={caseSearchExpanded}
+            onExpandedChange={setCaseSearchExpanded}
+            badgeSourceRows={filteredCases}
+            editorLocked
+            getFolderContextMenuItems={getReviewCaseFolderContextMenuItems}
+          />
+        );
+      }
+      return (
+        <div className="px-3 py-3 text-xs text-slate-500 dark:text-slate-400">
+          No matching cases in any folder.
+        </div>
+      );
+    }
+    if (casePickerTree.length > 0) {
       return (
         <RepositoryFolderTree
-          tree={caseSearchTree}
-          selectedFolderPath={caseSearchFolderPath}
-          onSelectFolder={handleSelectCaseSearchFolder}
-          expanded={caseSearchExpanded}
-          onExpandedChange={setCaseSearchExpanded}
+          tree={casePickerTree}
+          selectedFolderPath={caseFolderPath}
+          onSelectFolder={handleSelectCaseFolder}
+          expanded={caseFolderExpanded}
+          onExpandedChange={setCaseFolderExpanded}
           badgeSourceRows={filteredCases}
           editorLocked
           getFolderContextMenuItems={getReviewCaseFolderContextMenuItems}
@@ -916,7 +946,7 @@ function Review({
     }
     return (
       <div className="px-3 py-3 text-xs text-slate-500 dark:text-slate-400">
-        No matching cases in any folder.
+        No draft cases.
       </div>
     );
   }, [
@@ -926,6 +956,11 @@ function Review({
     caseSearchExpanded,
     setCaseSearchExpanded,
     handleSelectCaseSearchFolder,
+    casePickerTree,
+    caseFolderPath,
+    handleSelectCaseFolder,
+    caseFolderExpanded,
+    setCaseFolderExpanded,
     filteredCases,
     getReviewCaseFolderContextMenuItems,
   ]);
@@ -935,28 +970,24 @@ function Review({
       <PageMessage variant="hint" title="Select a workspace from the header to view review items." />
     </div>
   ) : reviewSearchOpen ? (
-    <SearchPanel
-      searchKeys={listMode === "run" ? runSearchKeys() : CASE_SEARCH_KEYS}
-      filterOptions={listMode === "run" ? runFilterOptions : filterOptions}
-      onSearch={handleReviewSearch}
-      onClose={handleCloseReviewSearch}
-      history={listMode === "run" ? runPrefs.history : casePrefs.history}
-      favorites={listMode === "run" ? runPrefs.favorites : casePrefs.favorites}
-      onToggleFavorite={listMode === "run" ? runPrefs.toggleFavorite : casePrefs.toggleFavorite}
-      isFavorite={listMode === "run" ? runPrefs.isFavorite : casePrefs.isFavorite}
-      freeTextSearchKey="q"
-      freeTextPlaceholder={
-        listMode === "run"
-          ? "Search by case ID, title, run name…"
-          : "Search by ID, title, tag, path…"
-      }
-      resultsInSeparateColumn
-      sidebarResultsContent={
-        listMode === "run"
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <TreeQuerySearchBar
+        searchKeys={listMode === "run" ? effectiveRunSearchKeys : effectiveCaseSearchKeys}
+        filterOptions={listMode === "run" ? runFilterOptions : filterOptions}
+        chips={reviewSearchChips}
+        onChipsChange={handleReviewSearch}
+        placeholder={
+          listMode === "run"
+            ? "priority: high · result: failed · free text"
+            : "priority: high · tag: smoke · free text"
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {listMode === "run"
           ? renderRunFolderTree(searchUnifiedRunTree, true)
-          : caseSearchSidebarTree
-      }
-    />
+          : caseSearchSidebarTree}
+      </div>
+    </div>
   ) : listMode === "run" ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {renderRunFolderTree(unifiedRunTree)}
@@ -997,8 +1028,14 @@ function Review({
         onLoadMore={caseListWindow.loadMore}
         folderPath={activeCaseFolderPath}
         listTitle={caseListTitle}
-        showNoFolderWhenEmpty={!caseSearchActive}
-        emptyMessage={caseSearchActive ? "No matching cases found." : "No cases in this folder"}
+        showNoFolderWhenEmpty={!reviewSearchOpen}
+        emptyMessage={
+          caseSearchActive
+            ? "No matching cases found."
+            : reviewSearchOpen
+              ? "No draft cases."
+              : "No cases in this folder"
+        }
         selectedCaseFilePath={selectedCase?.file_path}
         onSelectCase={handleOpenCase}
         editorLocked
