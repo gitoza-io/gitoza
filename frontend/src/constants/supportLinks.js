@@ -7,5 +7,6 @@ export const SUPPORT_URLS = {
   discord: "https://discord.gg/agFJEvRQng",
   discussions: `https://github.com/${GITHUB_REPO}/discussions`,
   bugReport: `https://github.com/${GITHUB_REPO}/issues/new`,
+  starRepo: `https://github.com/${GITHUB_REPO}`,
   contactSupport: "mailto:support@gitoza.com",
 };
