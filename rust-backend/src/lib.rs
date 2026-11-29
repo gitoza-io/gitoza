@@ -25,6 +25,7 @@ pub mod error;
 pub(crate) mod file_truth_framework;
 pub mod ipc_api;
 pub mod junit_parser;
+pub mod junit_results;
 pub mod local_sync_paths;
 pub mod markdown_pdf;
 pub mod models;

@@ -217,6 +217,12 @@ pub fn run() {
                     commands::list_automation_results,
                     commands::list_automation_suites,
                     commands::get_automation_result_detail,
+                    commands::get_junit_results_root,
+                    commands::set_junit_results_root,
+                    commands::clear_junit_results_root,
+                    commands::list_junit_tree,
+                    commands::get_junit_file_summary,
+                    commands::get_junit_case_detail,
                 ]
             }
             #[cfg(not(debug_assertions))]
@@ -378,6 +384,12 @@ pub fn run() {
                     commands::list_automation_results,
                     commands::list_automation_suites,
                     commands::get_automation_result_detail,
+                    commands::get_junit_results_root,
+                    commands::set_junit_results_root,
+                    commands::clear_junit_results_root,
+                    commands::list_junit_tree,
+                    commands::get_junit_file_summary,
+                    commands::get_junit_case_detail,
                 ]
             }
         })

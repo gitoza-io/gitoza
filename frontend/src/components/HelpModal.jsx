@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BookOpen, Bug, ExternalLink, Mail, MessagesSquare } from "lucide-react";
+import { BookOpen, Bug, ExternalLink, Mail, MessagesSquare, Star } from "lucide-react";
 
 import { SUPPORT_URLS } from "../constants/supportLinks";
 import { openExternalUrl } from "../utils/openExternalUrl";
@@ -46,6 +46,13 @@ const SUPPORT_ITEMS = [
     description: "File an issue on GitHub with steps to reproduce.",
     icon: Bug,
     url: SUPPORT_URLS.bugReport,
+  },
+  {
+    id: "star-repo",
+    label: "Star on GitHub",
+    description: "Support the project by starring the open-source repo.",
+    icon: Star,
+    url: SUPPORT_URLS.starRepo,
   },
   {
     id: "contact",

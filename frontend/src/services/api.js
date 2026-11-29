@@ -746,6 +746,36 @@ export const getAutomationResultDetail = (
     name,
   });
 
+// Local JUnit results viewer
+export const getJunitResultsRoot = (repoSlug = null) =>
+  invoke("get_junit_results_root", { repo: repoSlug });
+
+export const setJunitResultsRoot = (path, repoSlug = null) =>
+  invoke("set_junit_results_root", { repo: repoSlug, path });
+
+export const clearJunitResultsRoot = (repoSlug = null) =>
+  invoke("clear_junit_results_root", { repo: repoSlug });
+
+export const listJunitTree = (repoSlug = null, { path = null, suiteName = null } = {}) =>
+  invoke("list_junit_tree", { repo: repoSlug, path, suiteName });
+
+export const getJunitFileSummary = (path, repoSlug = null) =>
+  invoke("get_junit_file_summary", { repo: repoSlug, path });
+
+export const getJunitCaseDetail = (
+  path,
+  { classname = null, name = null, suiteName = null, caseIndex = null } = {},
+  repoSlug = null,
+) =>
+  invoke("get_junit_case_detail", {
+    repo: repoSlug,
+    path,
+    classname,
+    name,
+    suiteName,
+    caseIndex,
+  });
+
 // ---------------------------------------------------------------------------
 // Tickets
 // ---------------------------------------------------------------------------

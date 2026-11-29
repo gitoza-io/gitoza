@@ -10,6 +10,10 @@ import {
 import { isStorageSyncConfigured } from "../utils/isStorageSyncConfigured";
 import { normalizeProjectSyncConfig } from "../utils/normalizeProjectSyncConfig";
 import { parseS3VerifyResponse } from "../utils/parseS3VerifyResponse";
+import {
+  buildAutomationCloudDriveJunitPath,
+  buildAutomationUploadPrefix,
+} from "../utils/buildAutomationUploadPrefix";
 import { INPUT_BASE_CLASS, SECONDARY_BUTTON_CLASS } from "../constants/uiRadius";
 
 const inputCls = INPUT_BASE_CLASS;
@@ -280,6 +284,18 @@ export default function StorageSyncSettingsPanel({
   const localPathReady =
     savedProvider !== "local_path" || Boolean(saved?.local_assets_path?.trim());
   const cloudLayoutKey = useMemo(() => cloudLayoutFingerprint(config), [config]);
+
+  const ciUploadFolderPattern = useMemo(() => {
+    const slug = (repoSlug ?? "").trim();
+    if (!slug) {
+      return "{workspace_slug}/test_results/{pipeline}/{date}/{build_id}/*.xml";
+    }
+    if (savedProvider === "local_path") {
+      const junitPath = buildAutomationCloudDriveJunitPath(slug);
+      return `${junitPath.replace(/\/junit\.xml$/i, "")}/*.xml`;
+    }
+    return `${buildAutomationUploadPrefix(slug, saved?.s3_prefix)}/*.xml`;
+  }, [repoSlug, savedProvider, saved?.s3_prefix]);
 
   const showActionLoadingOverlay = probingGlobals || verifying;
 
@@ -778,24 +794,24 @@ export default function StorageSyncSettingsPanel({
 
       <div className="rounded-ui border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/40">
         <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          Test Automation (CI JUnit)
+          CI JUnit uploads
         </h3>
         <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          Upload JUnit XML from GitHub Actions or Azure Pipelines into the same storage bucket or
-          shared folder. Use the path pattern{" "}
-          <code className="rounded-ui bg-slate-200 px-1 py-0.5 text-xs dark:bg-slate-800">
-            {"{repo_slug}/test_results/{pipeline}/{date}/{build_id}/junit.xml"}
+          For <strong>Import from Storage Sync</strong> in <strong>Test Results</strong>, upload
+          XML under the workspace slug folder (required so Import can find this workspace):
+        </p>
+        <p className="mt-2">
+          <code className="break-all rounded-ui bg-slate-200 px-1.5 py-1 text-xs dark:bg-slate-800">
+            {ciUploadFolderPattern}
           </code>
-          . Optional{" "}
-          <code className="rounded-ui bg-slate-200 px-1 py-0.5 text-xs dark:bg-slate-800">
-            meta.json
-          </code>{" "}
-          can include branch, commit, and CI URL. Open the <strong>Test Automation</strong> view and
-          click <strong>Refresh</strong> to index results. See{" "}
+        </p>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          Then open <strong>Test Results</strong> and click <strong>Import from Storage Sync</strong>.
+          CI snippets:{" "}
           <code className="rounded-ui bg-slate-200 px-1 py-0.5 text-xs dark:bg-slate-800">
             docs/arch/automation/README-ci-upload.md
-          </code>{" "}
-          in the repository for CI snippets.
+          </code>
+          .
         </p>
       </div>
 
