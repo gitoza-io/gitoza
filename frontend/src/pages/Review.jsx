@@ -984,7 +984,9 @@ function Review({
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {listMode === "run"
-          ? renderRunFolderTree(searchUnifiedRunTree, true)
+          ? runSearchActive
+            ? renderRunFolderTree(searchUnifiedRunTree, true)
+            : renderRunFolderTree(unifiedRunTree, false)
           : caseSearchSidebarTree}
       </div>
     </div>
