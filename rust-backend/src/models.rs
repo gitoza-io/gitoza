@@ -1537,6 +1537,19 @@ pub struct JunitTreeNode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JunitCaseSummaryRow {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classname: Option<String>,
+    pub result: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_sec: Option<f64>,
+    pub case_index: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure_message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JunitFileSummary {
     pub path: String,
     pub stats: JunitNodeStats,
@@ -1548,6 +1561,8 @@ pub struct JunitSuiteSummary {
     pub name: String,
     pub stats: JunitNodeStats,
     pub case_count: i64,
+    #[serde(default)]
+    pub cases: Vec<JunitCaseSummaryRow>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

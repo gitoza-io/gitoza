@@ -2,19 +2,18 @@ import { useCallback, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   clearJunitResultsRoot,
-  getJunitCaseDetail,
   getJunitFileSummary,
   getJunitResultsRoot,
   listJunitTree,
   setJunitResultsRoot,
   syncAutomationExecutions,
 } from "../services/api";
-import AutomationResultDetailPanel from "../components/AutomationResultDetailPanel";
 import AutomationSyncStatusLine from "../components/AutomationSyncStatusLine";
 import ConfirmChangesTwoColumnLayout from "../components/ConfirmChangesTwoColumnLayout";
 import DetailPanel from "../components/DetailPanel";
 import DetailPanelEmpty from "../components/DetailPanelEmpty";
 import DetailPanelLoading from "../components/DetailPanelLoading";
+import JunitFileReportPanel from "../components/JunitFileReportPanel";
 import JunitResultsTree, { expandKeyFor } from "../components/JunitResultsTree";
 import PageMessage from "../components/PageMessage";
 import SidebarSection from "../components/SidebarSection";
@@ -24,24 +23,6 @@ import { getInvokeErrorMessage } from "../utils/invokeError";
 import { formatAutomationSyncFeedback } from "../utils/formatAutomationSyncFeedback";
 
 const STORAGE_KEYS = { sidebarWidth: "automation.col.sidebarWidth" };
-
-function StatsBlock({ stats }) {
-  if (!stats) return null;
-  return (
-    <dl className="grid grid-cols-[7rem_1fr] gap-2 text-sm">
-      <dt className="text-slate-500 dark:text-slate-400">Total</dt>
-      <dd className="tabular-nums">{stats.total ?? 0}</dd>
-      <dt className="text-slate-500 dark:text-slate-400">Passed</dt>
-      <dd className="tabular-nums text-emerald-700 dark:text-emerald-300">{stats.passed ?? 0}</dd>
-      <dt className="text-slate-500 dark:text-slate-400">Failed</dt>
-      <dd className="tabular-nums text-red-700 dark:text-red-300">{stats.failed ?? 0}</dd>
-      <dt className="text-slate-500 dark:text-slate-400">Errors</dt>
-      <dd className="tabular-nums text-red-700 dark:text-red-300">{stats.error ?? 0}</dd>
-      <dt className="text-slate-500 dark:text-slate-400">Skipped</dt>
-      <dd className="tabular-nums text-amber-700 dark:text-amber-300">{stats.skipped ?? 0}</dd>
-    </dl>
-  );
-}
 
 function Automation({
   activeRepoSlug,
@@ -58,7 +39,6 @@ function Automation({
   const [treeLoading, setTreeLoading] = useState(false);
   const [selection, setSelection] = useState(null);
   const [fileSummary, setFileSummary] = useState(null);
-  const [caseDetail, setCaseDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState("");
   const [syncing, setSyncing] = useState(false);
@@ -71,26 +51,28 @@ function Automation({
     return path;
   }, []);
 
-  const loadRootNodes = useCallback(
-    async (slug) => {
-      if (!slug) {
-        setRootNodes([]);
-        return;
-      }
-      setTreeLoading(true);
-      setError("");
-      try {
-        const rows = await listJunitTree(slug, {});
-        setRootNodes(Array.isArray(rows) ? rows : []);
-      } catch (err) {
-        setRootNodes([]);
-        setError(getInvokeErrorMessage(err) || "Failed to load results tree");
-      } finally {
-        setTreeLoading(false);
-      }
-    },
-    [],
-  );
+  const loadRootNodes = useCallback(async (slug) => {
+    if (!slug) {
+      setRootNodes([]);
+      return;
+    }
+    setTreeLoading(true);
+    setError("");
+    try {
+      const rows = await listJunitTree(slug, {});
+      setRootNodes(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setRootNodes([]);
+      setError(getInvokeErrorMessage(err) || "Failed to load results tree");
+    } finally {
+      setTreeLoading(false);
+    }
+  }, []);
+
+  const clearDetailState = useCallback(() => {
+    setSelection(null);
+    setFileSummary(null);
+  }, []);
 
   const refreshRoot = useCallback(async () => {
     if (!activeRepoSlug) {
@@ -98,7 +80,7 @@ function Automation({
       setRootNodes([]);
       setChildrenByKey({});
       setExpanded({});
-      setSelection(null);
+      clearDetailState();
       return;
     }
     try {
@@ -106,9 +88,7 @@ function Automation({
       const path = applyRootResponse(resp);
       setChildrenByKey({});
       setExpanded({});
-      setSelection(null);
-      setFileSummary(null);
-      setCaseDetail(null);
+      clearDetailState();
       if (path) {
         await loadRootNodes(activeRepoSlug);
       } else {
@@ -118,7 +98,7 @@ function Automation({
       setError(getInvokeErrorMessage(err) || "Failed to load results folder");
       setRootNodes([]);
     }
-  }, [activeRepoSlug, applyRootResponse, loadRootNodes]);
+  }, [activeRepoSlug, applyRootResponse, clearDetailState, loadRootNodes]);
 
   useEffect(() => {
     void refreshRoot();
@@ -140,14 +120,12 @@ function Automation({
       applyRootResponse(resp);
       setChildrenByKey({});
       setExpanded({});
-      setSelection(null);
-      setFileSummary(null);
-      setCaseDetail(null);
+      clearDetailState();
       await loadRootNodes(activeRepoSlug);
     } catch (err) {
       setError(getInvokeErrorMessage(err) || "Failed to open folder");
     }
-  }, [activeRepoSlug, applyRootResponse, loadRootNodes]);
+  }, [activeRepoSlug, applyRootResponse, clearDetailState, loadRootNodes]);
 
   const handleClearFolder = useCallback(async () => {
     if (!activeRepoSlug) return;
@@ -157,9 +135,7 @@ function Automation({
       applyRootResponse(resp);
       setChildrenByKey({});
       setExpanded({});
-      setSelection(null);
-      setFileSummary(null);
-      setCaseDetail(null);
+      clearDetailState();
       if (resp?.path) {
         await loadRootNodes(activeRepoSlug);
       } else {
@@ -168,7 +144,7 @@ function Automation({
     } catch (err) {
       setError(getInvokeErrorMessage(err) || "Failed to clear folder");
     }
-  }, [activeRepoSlug, applyRootResponse, loadRootNodes]);
+  }, [activeRepoSlug, applyRootResponse, clearDetailState, loadRootNodes]);
 
   const handleImportFromStorage = useCallback(async () => {
     if (!activeRepoSlug || !storageSyncConfigured || syncing) return;
@@ -184,7 +160,6 @@ function Automation({
           removed: res?.removed ?? 0,
         }),
       );
-      // After import, re-resolve root (cache may now have files) and refresh tree.
       const resp = await getJunitResultsRoot(activeRepoSlug);
       applyRootResponse(resp);
       setChildrenByKey({});
@@ -199,21 +174,12 @@ function Automation({
 
   const loadChildren = useCallback(
     async (node) => {
-      if (!activeRepoSlug) return;
+      if (!activeRepoSlug || node?.node_type !== "dir") return;
       const ek = expandKeyFor(node);
       if (!ek) return;
       setLoadingKeys((prev) => ({ ...prev, [ek]: true }));
       try {
-        const suiteName =
-          node.node_type === "suite" ? node.suite_name ?? node.name : null;
-        const path =
-          node.node_type === "dir" || node.node_type === "file" || node.node_type === "suite"
-            ? node.path
-            : null;
-        const rows = await listJunitTree(activeRepoSlug, {
-          path,
-          suiteName: node.node_type === "suite" ? suiteName : null,
-        });
+        const rows = await listJunitTree(activeRepoSlug, { path: node.path });
         setChildrenByKey((prev) => ({
           ...prev,
           [ek]: Array.isArray(rows) ? rows : [],
@@ -234,6 +200,7 @@ function Automation({
 
   const handleToggleExpand = useCallback(
     (node) => {
+      if (node?.node_type !== "dir") return;
       const ek = expandKeyFor(node);
       if (!ek) return;
       setExpanded((prev) => {
@@ -255,12 +222,10 @@ function Automation({
       if (node.node_type === "dir") {
         setSelection({ kind: "dir", path: node.path, name: node.name });
         setFileSummary(null);
-        setCaseDetail(null);
         return;
       }
       if (node.node_type === "file") {
         setSelection({ kind: "file", path: node.path, name: node.name });
-        setCaseDetail(null);
         setDetailLoading(true);
         try {
           const summary = await getJunitFileSummary(node.path, activeRepoSlug);
@@ -268,51 +233,6 @@ function Automation({
         } catch (err) {
           setFileSummary(null);
           setError(getInvokeErrorMessage(err) || "Failed to parse JUnit file");
-        } finally {
-          setDetailLoading(false);
-        }
-        return;
-      }
-      if (node.node_type === "suite") {
-        setSelection({
-          kind: "suite",
-          path: node.path,
-          name: node.name,
-          suiteName: node.suite_name ?? node.name,
-          stats: node.stats,
-        });
-        setCaseDetail(null);
-        setFileSummary(null);
-        return;
-      }
-      if (node.node_type === "case") {
-        const preview = {
-          kind: "case",
-          path: node.path,
-          name: node.name,
-          classname: node.classname,
-          suiteName: node.suite_name,
-          caseIndex: node.case_index,
-          result: node.result,
-        };
-        setSelection(preview);
-        setFileSummary(null);
-        setCaseDetail(null);
-        setDetailLoading(true);
-        try {
-          const detail = await getJunitCaseDetail(
-            node.path,
-            {
-              classname: node.classname ?? null,
-              name: node.name,
-              suiteName: node.suite_name ?? null,
-              caseIndex: node.case_index ?? null,
-            },
-            activeRepoSlug,
-          );
-          setCaseDetail(detail);
-        } catch (err) {
-          setError(getInvokeErrorMessage(err) || "Failed to load test case");
         } finally {
           setDetailLoading(false);
         }
@@ -344,73 +264,16 @@ function Automation({
         />
       </DetailPanel>
     );
-  } else if (selection?.kind === "case") {
-    detailColumn = (
-      <AutomationResultDetailPanel
-        detail={caseDetail}
-        preview={{
-          name: selection.name,
-          classname: selection.classname,
-          result: selection.result,
-          junit_file: selection.path,
-        }}
-        detailLoading={detailLoading}
-        loading={detailLoading && !caseDetail}
-      />
-    );
   } else if (selection?.kind === "file") {
     detailColumn = detailLoading ? (
       <DetailPanelLoading />
     ) : (
-      <DetailPanel
-        header={
-          <h2 className="min-w-0 truncate text-lg font-semibold">{selection.name}</h2>
-        }
-      >
-        <div className="space-y-4 p-4">
-          <p className="break-all font-mono text-xs text-slate-500 dark:text-slate-400">
-            {selection.path}
-          </p>
-          <StatsBlock stats={fileSummary?.stats} />
-          {fileSummary?.suites?.length ? (
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-                Suites
-              </h3>
-              <ul className="space-y-1 text-sm">
-                {fileSummary.suites.map((s) => (
-                  <li key={s.name} className="flex justify-between gap-2">
-                    <span className="min-w-0 truncate">{s.name}</span>
-                    <span className="shrink-0 tabular-nums text-slate-500">
-                      {s.stats?.failed || s.stats?.error
-                        ? `${(s.stats.failed ?? 0) + (s.stats.error ?? 0)} failed / ${s.case_count}`
-                        : `${s.case_count} tests`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </div>
-      </DetailPanel>
-    );
-  } else if (selection?.kind === "suite") {
-    detailColumn = (
-      <DetailPanel
-        header={
-          <h2 className="min-w-0 truncate text-lg font-semibold">{selection.name}</h2>
-        }
-      >
-        <div className="space-y-4 p-4">
-          <p className="break-all font-mono text-xs text-slate-500 dark:text-slate-400">
-            {selection.path}
-          </p>
-          <StatsBlock stats={selection.stats} />
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Expand the suite in the tree and select a test case for details.
-          </p>
-        </div>
-      </DetailPanel>
+      <JunitFileReportPanel
+        fileName={selection.name}
+        filePath={selection.path}
+        summary={fileSummary}
+        repoSlug={activeRepoSlug}
+      />
     );
   } else if (selection?.kind === "dir") {
     detailColumn = (
@@ -428,7 +291,7 @@ function Automation({
           title="Select a result"
           description={
             rootNodes.length
-              ? "Choose a JUnit file or test case from the tree."
+              ? "Choose a JUnit file from the tree."
               : "This folder has no JUnit XML files yet. Add reports locally or import from Storage Sync."
           }
         />
@@ -520,8 +383,6 @@ function Automation({
                 ? {
                     kind: selection.kind,
                     path: selection.path,
-                    suiteName: selection.suiteName,
-                    caseIndex: selection.caseIndex,
                   }
                 : null
             }

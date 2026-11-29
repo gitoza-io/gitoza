@@ -1,6 +1,5 @@
-import { FileCode2, Folder, FolderOpen, Layers } from "lucide-react";
+import { FileCode2, Folder, FolderOpen } from "lucide-react";
 import SidebarRow from "./SidebarRow";
-import { CaseResultRight } from "./CaseResultButtons";
 import { TreeScrollContainer } from "../contexts/TreeScrollContext";
 import { flexFillScroll } from "../utils/layoutClasses";
 
@@ -8,52 +7,22 @@ const INDENT = 14;
 const BASE_PAD = 8;
 
 function nodeKey(node) {
-  if (node.node_type === "suite") {
-    return `suite:${node.path}:${node.suite_name ?? node.name}`;
-  }
-  if (node.node_type === "case") {
-    return `case:${node.path}:${node.case_index ?? 0}:${node.name}`;
-  }
   return `${node.node_type}:${node.path}`;
 }
 
 function isSelected(node, selection) {
   if (!selection) return false;
   if (selection.kind !== node.node_type) return false;
-  if (selection.path !== node.path) return false;
-  if (node.node_type === "suite") {
-    return selection.suiteName === (node.suite_name ?? node.name);
-  }
-  if (node.node_type === "case") {
-    return selection.caseIndex === node.case_index;
-  }
-  return true;
+  return selection.path === node.path;
 }
 
 function expandKeyFor(node) {
-  if (node.node_type === "dir" || node.node_type === "file") return node.path;
-  if (node.node_type === "suite") return `suite:${node.path}:${node.suite_name ?? node.name}`;
+  if (node.node_type === "dir") return node.path;
   return null;
 }
 
-function StatsHint({ stats }) {
-  if (!stats) return null;
-  const bad = (stats.failed ?? 0) + (stats.error ?? 0);
-  const label =
-    bad > 0
-      ? `${bad} failed`
-      : stats.skipped > 0 && stats.passed === stats.total - stats.skipped
-        ? `${stats.passed} passed`
-        : `${stats.total}`;
-  return (
-    <span className="shrink-0 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
-      {label}
-    </span>
-  );
-}
-
 /**
- * Lazy JUnit results tree: dirs → XML files → suites → cases.
+ * Lazy JUnit results tree: directories and XML files only (XML is the leaf).
  */
 function JunitResultsTree({
   nodes = [],
@@ -66,9 +35,11 @@ function JunitResultsTree({
   emptyMessage = "No JUnit XML files in this folder.",
 }) {
   const renderNode = (node, depth) => {
+    if (node.node_type !== "dir" && node.node_type !== "file") return null;
+
     const key = nodeKey(node);
     const ek = expandKeyFor(node);
-    const canExpand = node.node_type === "dir" || node.node_type === "file" || node.node_type === "suite";
+    const canExpand = node.node_type === "dir";
     const isOpen = ek ? Boolean(expanded[ek]) : false;
     const selected = isSelected(node, selection);
     const pad = BASE_PAD + depth * INDENT;
@@ -80,18 +51,9 @@ function JunitResultsTree({
       ) : (
         <Folder className="h-4 w-4 text-amber-500" />
       );
-    } else if (node.node_type === "file") {
+    } else {
       icon = <FileCode2 className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />;
-    } else if (node.node_type === "suite") {
-      icon = <Layers className="h-4 w-4 text-slate-500 dark:text-slate-400" />;
     }
-
-    const right =
-      node.node_type === "case" ? (
-        <CaseResultRight result={node.result} caseResultMode="icon" />
-      ) : (
-        <StatsHint stats={node.stats} />
-      );
 
     return (
       <div key={key}>
@@ -105,7 +67,6 @@ function JunitResultsTree({
               {node.name}
             </span>
           }
-          right={right}
           onClick={() => {
             if (canExpand) onToggleExpand?.(node);
             onSelect?.(node);

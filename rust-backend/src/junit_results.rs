@@ -10,8 +10,8 @@ use crate::automation_cache;
 use crate::junit_parser::{self, ParsedJUnitStats, ParsedTestCase};
 use crate::local_sync_paths;
 use crate::models::{
-    AutomationResultDetailResponse, JunitFileSummary, JunitNodeStats, JunitResultsRootResponse,
-    JunitSuiteSummary, JunitTreeNode,
+    AutomationResultDetailResponse, JunitCaseSummaryRow, JunitFileSummary, JunitNodeStats,
+    JunitResultsRootResponse, JunitSuiteSummary, JunitTreeNode,
 };
 use crate::project_sync_config;
 use crate::AppState;
@@ -364,14 +364,18 @@ pub fn get_junit_file_summary(
 ) -> Result<JunitFileSummary, String> {
     let root = require_root(state, repo_slug)?;
     let (_, parsed) = parse_file(&root, relative_path)?;
-    let mut by_suite: BTreeMap<String, Vec<&ParsedTestCase>> = BTreeMap::new();
-    for case in &parsed.cases {
-        by_suite.entry(suite_label(case)).or_default().push(case);
+    let mut by_suite: BTreeMap<String, Vec<(usize, &ParsedTestCase)>> = BTreeMap::new();
+    for (idx, case) in parsed.cases.iter().enumerate() {
+        by_suite
+            .entry(suite_label(case))
+            .or_default()
+            .push((idx, case));
     }
     let mut suites = Vec::new();
     for (name, cases) in by_suite {
         let mut stats = JunitNodeStats::default();
-        for c in &cases {
+        let mut rows = Vec::with_capacity(cases.len());
+        for (idx, c) in cases {
             stats.total += 1;
             match c.result.as_str() {
                 "passed" => stats.passed += 1,
@@ -380,11 +384,20 @@ pub fn get_junit_file_summary(
                 "error" => stats.error += 1,
                 _ => stats.passed += 1,
             }
+            rows.push(JunitCaseSummaryRow {
+                name: c.name.clone(),
+                classname: c.classname.clone(),
+                result: c.result.clone(),
+                duration_sec: c.duration_sec,
+                case_index: idx as i64,
+                failure_message: c.failure_message.clone(),
+            });
         }
         suites.push(JunitSuiteSummary {
             name,
             case_count: stats.total,
             stats,
+            cases: rows,
         });
     }
     Ok(JunitFileSummary {
@@ -516,5 +529,18 @@ mod tests {
         .unwrap();
         assert_eq!(detail.result, "failed");
         assert!(detail.failure_body.as_deref().unwrap_or("").contains("stack"));
+
+        let summary = get_junit_file_summary(&state, "repo", "nightly/junit.xml").unwrap();
+        assert_eq!(summary.stats.total, 2);
+        assert_eq!(summary.suites.len(), 1);
+        assert_eq!(summary.suites[0].cases.len(), 2);
+        let bad = summary.suites[0]
+            .cases
+            .iter()
+            .find(|c| c.name == "bad")
+            .unwrap();
+        assert_eq!(bad.result, "failed");
+        assert_eq!(bad.case_index, 1);
+        assert_eq!(bad.failure_message.as_deref(), Some("boom"));
     }
 }

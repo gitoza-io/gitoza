@@ -75,6 +75,8 @@ function AutomationResultDetailPanel({
   detailLoading = false,
   detailError = null,
   loading = false,
+  onBack = null,
+  backLabel = "Back to report",
 }) {
   if (loading) {
     return (
@@ -101,14 +103,26 @@ function AutomationResultDetailPanel({
   const result = (resolved.result || "").toLowerCase();
   const isFailure = result === "failed" || result === "error";
   const hasFailureDetails = Boolean(resolved.failure_message || resolved.failure_body);
+  const iconResult = result === "error" ? "failed" : resolved.result;
 
   return (
     <DetailPanel
-      header={
+      title={
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
-          <CaseResultRight result={resolved.result} caseResultMode="icon" />
+          <span className="min-w-0 truncate">{title}</span>
+          <CaseResultRight result={iconResult} caseResultMode="icon" />
         </div>
+      }
+      headerExtra={
+        onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            className="rounded-ui border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-list-hover dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            {backLabel}
+          </button>
+        ) : null
       }
     >
       <div className="space-y-4 p-4">
