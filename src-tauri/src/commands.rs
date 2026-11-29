@@ -651,6 +651,73 @@ pub async fn get_automation_result_detail(
 }
 
 #[tauri::command]
+pub async fn get_junit_results_root(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+) -> Result<gitoza_rust_backend::models::JunitResultsRootResponse, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::get_junit_results_root(&**state, repo).await
+}
+
+#[tauri::command]
+pub async fn set_junit_results_root(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+    path: String,
+) -> Result<gitoza_rust_backend::models::JunitResultsRootResponse, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::set_junit_results_root(&**state, repo, path).await
+}
+
+#[tauri::command]
+pub async fn clear_junit_results_root(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+) -> Result<gitoza_rust_backend::models::JunitResultsRootResponse, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::clear_junit_results_root(&**state, repo).await
+}
+
+#[tauri::command]
+pub async fn list_junit_tree(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+    path: Option<String>,
+    suite_name: Option<String>,
+) -> Result<Vec<gitoza_rust_backend::models::JunitTreeNode>, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::list_junit_tree(&**state, repo, path, suite_name).await
+}
+
+#[tauri::command]
+pub async fn get_junit_file_summary(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+    path: String,
+) -> Result<gitoza_rust_backend::models::JunitFileSummary, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::get_junit_file_summary(&**state, repo, path).await
+}
+
+#[tauri::command]
+pub async fn get_junit_case_detail(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+    path: String,
+    classname: Option<String>,
+    name: Option<String>,
+    suite_name: Option<String>,
+    case_index: Option<i64>,
+) -> Result<gitoza_rust_backend::models::AutomationResultDetailResponse, gitoza_rust_backend::ApiError>
+{
+    gitoza_rust_backend::ipc_api::get_junit_case_detail(
+        &**state,
+        repo,
+        path,
+        classname,
+        name,
+        suite_name,
+        case_index,
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn post_case_comment(
     state: AppStateHandle<'_>,
     file_path: String,

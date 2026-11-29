@@ -1505,6 +1505,61 @@ pub struct AutomationResultDetailResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Local JUnit results viewer
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct JunitNodeStats {
+    pub total: i64,
+    pub passed: i64,
+    pub failed: i64,
+    pub skipped: i64,
+    pub error: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JunitTreeNode {
+    /// `dir` | `file` | `suite` | `case`
+    pub node_type: String,
+    pub name: String,
+    /// Relative path under results root (file or directory).
+    pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suite_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classname: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub case_index: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stats: Option<JunitNodeStats>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JunitFileSummary {
+    pub path: String,
+    pub stats: JunitNodeStats,
+    pub suites: Vec<JunitSuiteSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JunitSuiteSummary {
+    pub name: String,
+    pub stats: JunitNodeStats,
+    pub case_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JunitResultsRootResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// true when path was inferred from Storage Sync / cache (not user-saved).
+    #[serde(default)]
+    pub inferred: bool,
+}
+
+// ---------------------------------------------------------------------------
 // Tickets (Tasks)
 // ---------------------------------------------------------------------------
 

@@ -21,7 +21,7 @@ const planningNavItems = [
 const testNavItems = [
   { key: "explorer", label: "Test Repository", icon: File, moduleKey: "test_repository" },
   { key: "testrun", label: "Test Run", icon: FlaskConical, moduleKey: "test_run" },
-  { key: "automation", label: "Test Automation", icon: Workflow, moduleKey: "automation" },
+  { key: "automation", label: "Test Results", icon: Workflow, moduleKey: "automation" },
   { key: "review", label: "Review", icon: ClipboardCheck, moduleKey: null },
 ];
 

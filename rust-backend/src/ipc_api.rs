@@ -6531,6 +6531,82 @@ pub async fn get_automation_result_detail(
     .map_err(ApiError::internal)
 }
 
+// ── Local JUnit results viewer ───────────────────────────────────────────
+
+pub async fn get_junit_results_root(
+    state: &AppState,
+    repo: Option<String>,
+) -> Result<models::JunitResultsRootResponse, ApiError> {
+    let slug = crate::resolve_repo_slug(state, repo.as_deref())
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    Ok(crate::junit_results::get_results_root(state, &slug))
+}
+
+pub async fn set_junit_results_root(
+    state: &AppState,
+    repo: Option<String>,
+    path: String,
+) -> Result<models::JunitResultsRootResponse, ApiError> {
+    let slug = crate::resolve_repo_slug(state, repo.as_deref())
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    crate::junit_results::save_results_root(state, &slug, &path).map_err(ApiError::bad_request)?;
+    Ok(crate::junit_results::get_results_root(state, &slug))
+}
+
+pub async fn clear_junit_results_root(
+    state: &AppState,
+    repo: Option<String>,
+) -> Result<models::JunitResultsRootResponse, ApiError> {
+    let slug = crate::resolve_repo_slug(state, repo.as_deref())
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    crate::junit_results::clear_results_root(state, &slug).map_err(ApiError::internal)?;
+    Ok(crate::junit_results::get_results_root(state, &slug))
+}
+
+pub async fn list_junit_tree(
+    state: &AppState,
+    repo: Option<String>,
+    path: Option<String>,
+    suite_name: Option<String>,
+) -> Result<Vec<models::JunitTreeNode>, ApiError> {
+    let slug = crate::resolve_repo_slug(state, repo.as_deref())
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    crate::junit_results::list_junit_tree(state, &slug, path, suite_name).map_err(ApiError::internal)
+}
+
+pub async fn get_junit_file_summary(
+    state: &AppState,
+    repo: Option<String>,
+    path: String,
+) -> Result<models::JunitFileSummary, ApiError> {
+    let slug = crate::resolve_repo_slug(state, repo.as_deref())
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    crate::junit_results::get_junit_file_summary(state, &slug, path.trim()).map_err(ApiError::internal)
+}
+
+pub async fn get_junit_case_detail(
+    state: &AppState,
+    repo: Option<String>,
+    path: String,
+    classname: Option<String>,
+    name: Option<String>,
+    suite_name: Option<String>,
+    case_index: Option<i64>,
+) -> Result<models::AutomationResultDetailResponse, ApiError> {
+    let slug = crate::resolve_repo_slug(state, repo.as_deref())
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    crate::junit_results::get_junit_case_detail(
+        state,
+        &slug,
+        path.trim(),
+        classname,
+        name,
+        suite_name,
+        case_index,
+    )
+    .map_err(ApiError::internal)
+}
+
 // ───────────────────────────────────────────────────────────────────────
 // Tickets (Tasks)
 // ───────────────────────────────────────────────────────────────────────

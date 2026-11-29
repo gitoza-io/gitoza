@@ -1,8 +1,26 @@
-# CI upload: JUnit XML to storage
+# Test Results: local JUnit viewer and optional CI upload
 
-Configure **Storage Sync** first (S3-compatible bucket or shared folder). CI jobs upload artifacts; Gitoza discovers them under `test_results/` when you click **Refresh** in **Test Automation**.
+**Test Results** (sidebar) is a local JUnit XML viewer first. Open any folder of reports and browse folders → XML files → suites → cases. **Storage Sync is optional** — use it only when CI should publish artifacts that Gitoza can import.
 
-## Path convention
+## Viewing locally (no Storage Sync required)
+
+1. Open **Test Results** in the sidebar.
+2. Click **Open folder…** and choose a directory that contains JUnit `.xml` files (any nested layout).
+3. Expand folders and files in the left tree; select a test case to see failure details on the right.
+
+The chosen folder is remembered per workspace on this machine. Clearing the folder preference falls back to an inferred path when Storage Sync is already set up (see Migration below).
+
+## Optional: Import from Storage Sync
+
+If the workspace has **Storage Sync** configured (S3 or local sync folder):
+
+1. Point CI at the path convention below (or mirror/mount that tree locally).
+2. In **Test Results**, click **Import from Storage Sync** to download/refresh artifacts into the app cache (and re-index).
+3. The tree reloads from the active results folder (cache for S3, or `{local_assets}/{repo_slug}/test_results` when that local tree already exists).
+
+You can also open the mirrored/synced folder directly with **Open folder…** and skip Import when files are already on disk.
+
+## Path convention (CI / team storage)
 
 Replace placeholders:
 
@@ -36,7 +54,7 @@ Replace placeholders:
 
 ## GitHub Actions
 
-Prerequisites: AWS credentials (or compatible) as repository secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and variables for bucket/region.
+Prerequisites: AWS credentials (or compatible) as repository secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and variables for bucket/region. Configure the same bucket in Gitoza **Settings → Storage Sync** if you want **Import from Storage Sync**.
 
 ```yaml
 name: Tests
@@ -125,12 +143,16 @@ When `provider_type` is `local_path`, copy files into:
 {local_assets_path}/{repo_slug}/test_results/{pipeline}/{date}/{build_id}/junit.xml
 ```
 
-Ensure the folder is readable from machines running Gitoza.
+Ensure the folder is readable from machines running Gitoza. Test Results will auto-open that `test_results` directory when no custom folder was saved yet.
 
 ---
 
-## Viewing results
+## Migration from older Test Automation
 
-1. Open **Test Automation** in the sidebar.
-2. Click **Refresh** to sync from remote storage.
-3. Expand a pipeline, select an execution, browse cases in the middle column, and open failure details on the right.
+| Previous setup | What happens now |
+|----------------|------------------|
+| Local Storage Sync with `…/{slug}/test_results/` | That path is used automatically until you pick another folder |
+| S3 + previous Refresh/cache | Defaults to `~/.gitoza/test_results_cache/{slug}/`; use **Import from Storage Sync** to refresh |
+| No Storage Sync | **Open folder…** on any local JUnit tree |
+
+Storage Sync remains the team setting for CI uploads and image assets; it is no longer required to open the Test Results page.

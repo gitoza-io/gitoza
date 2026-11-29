@@ -33,4 +33,4 @@ Capture local changes, then **Confirm**: the app commits on `gitoza`, rebases on
 
 ## CI results
 
-Optional JUnit uploads via Storage Sync are described in [arch/automation/README-ci-upload.md](arch/automation/README-ci-upload.md).
+**Test Results** can open any local JUnit folder. Optional CI uploads via Storage Sync are described in [arch/automation/README-ci-upload.md](arch/automation/README-ci-upload.md).
