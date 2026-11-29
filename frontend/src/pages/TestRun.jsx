@@ -76,15 +76,16 @@ import { SidebarLoading } from "../components/SidebarSection";
 import { useSortedRuns } from "../hooks/useSortedRuns";
 import TitleBarAddButton from "../components/TitleBarAddButton";
 import TreeToolbar from "../components/TreeToolbar";
-import SearchPanel from "../components/SearchPanel";
 import HiddenViewBanner from "../components/HiddenViewBanner";
 import SearchToggleButton from "../components/SearchToggleButton";
+import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import Tooltip from "../components/Tooltip";
 import { TOOLBAR_BTN_BASE, TOOLBAR_BTN_SELECTED } from "../constants/toolbarStyles";
 import { RUN_STATUS_LABELS } from "../constants/runStatus";
 import { runSearchKeys } from "../constants/searchKeys";
 import { usePinnedProjects } from "../hooks/usePinnedProjects";
 import { useSearchPrefs } from "../hooks/useSearchPrefs";
+import { withParamSearchKeys } from "../utils/querySearch";
 import { useRunBrowseState } from "../hooks/useRunBrowseState";
 import { useLazyRunBrowse } from "../hooks/useLazyRunBrowse";
 import { useRunCaseListWindow } from "../hooks/useRunCaseListWindow";
@@ -230,8 +231,7 @@ function TestRun({
   const [runSearchRefreshKey, setRunSearchRefreshKey] = useState(0);
   const [archivedViewOpen, setArchivedViewOpen] = useState(false);
   const [archivedRuns, setArchivedRuns] = useState([]);
-  const { history: runHistory, favorites: runFavorites, pushHistory: pushRunHistory, toggleFavorite: toggleRunFav, isFavorite: isRunFav } =
-    useSearchPrefs("run");
+  const { pushHistory: pushRunHistory } = useSearchPrefs("run");
 
   useEffect(() => {
     if (readOnly) {
@@ -1586,6 +1586,11 @@ function TestRun({
     setRunSearchChips(chips);
   }, [pushRunHistory]);
 
+  const effectiveRunSearchKeys = useMemo(
+    () => withParamSearchKeys(runSearchKeys(), runFilterOptions),
+    [runFilterOptions],
+  );
+
   const handleCloseRunSearch = useCallback(() => {
     const folderFromSearch = runSearchFolderPath;
     setRunSearchChips([]);
@@ -1824,24 +1829,20 @@ function TestRun({
       : null;
 
   const treeColumnBody = runSearchOpen ? (
-    <SearchPanel
-      searchKeys={runSearchKeys()}
-      filterOptions={runFilterOptions}
-      onSearch={handleRunSearch}
-      onClose={handleCloseRunSearch}
-      history={runHistory}
-      favorites={runFavorites}
-      onToggleFavorite={toggleRunFav}
-      isFavorite={isRunFav}
-      freeTextSearchKey="q"
-      freeTextPlaceholder="Search by case ID, title, run name…"
-      resultsInSeparateColumn
-      sidebarResultsContent={renderRunFolderTree(
-        visibleSearchRunTree,
-        "No matching runs found.",
-        true,
-      )}
-    />
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <TreeQuerySearchBar
+        searchKeys={effectiveRunSearchKeys}
+        filterOptions={runFilterOptions}
+        chips={runSearchChips}
+        onChipsChange={handleRunSearch}
+        placeholder="result: failed · priority: high · free text"
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {runSearchActive
+          ? renderRunFolderTree(visibleSearchRunTree, "No matching runs found.", true)
+          : renderRunFolderTree(visibleRunTree, runTreeEmptyMessage, false)}
+      </div>
+    </div>
   ) : (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {archivedViewOpen ? (
