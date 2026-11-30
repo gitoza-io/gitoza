@@ -181,24 +181,19 @@ function TestRepository({
     [searchFolderPath, openedProjectPath],
   );
 
-  const listFolderPath = searchOpen ? scopedSearchFolderPath : selectedFolderPath;
+  // Key browse-vs-search on chips (searchActive), not panel open — match Test Run / Review.
+  const listFolderPath = searchActive ? scopedSearchFolderPath : selectedFolderPath;
   const listWindowEnabled = useMemo(() => {
     if (importModeOpen) return false;
     if (archivedViewOpen) return Boolean(selectedFolderPath);
-    if (searchOpen) return searchActive;
+    if (searchActive) return true;
     return Boolean(selectedFolderPath);
-  }, [
-    importModeOpen,
-    archivedViewOpen,
-    searchOpen,
-    searchActive,
-    selectedFolderPath,
-  ]);
+  }, [importModeOpen, archivedViewOpen, searchActive, selectedFolderPath]);
 
   const caseListWindow = useCaseListWindow({
     repoSlug: activeRepoSlug,
     folderPath: listFolderPath,
-    searchChips: searchOpen && searchActive ? activeSearchChips : [],
+    searchChips: searchActive ? activeSearchChips : [],
     priorityFilter,
     archiveMode: archivedViewOpen,
     enabled: listWindowEnabled,
@@ -658,12 +653,12 @@ function TestRepository({
   );
 
   const folderLabel = findFolderDisplayName(tree, selectedFolderPath);
-  const activeListTitle = searchOpen
+  const activeListTitle = searchActive
     ? searchListTitle
     : archivedViewOpen
       ? (folderLabel ?? "Archived cases")
       : folderLabel;
-  const activeListFolderPath = searchOpen ? scopedSearchFolderPath : selectedFolderPath;
+  const activeListFolderPath = searchActive ? scopedSearchFolderPath : selectedFolderPath;
 
   const sharedVirtualListProps = {
     cases: caseListWindow.items,
@@ -684,6 +679,56 @@ function TestRepository({
     [reviewEnabled, filterOptions],
   );
 
+  const browseFolderTree = (
+    <RepositoryFolderTree
+      tree={visibleTree}
+      projectsReady={projectsReady}
+      treeStructureLoadingPrefixes={treeStructureLoadingPrefixes}
+      selectedFolderPath={selectedFolderPath}
+      onSelectFolder={handleSelectBrowseFolder}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+      onContextCreateTestCase={
+        editorLocked || archivedViewOpen || searchOpen ? undefined : onContextCreateTestCase
+      }
+      onCommitInlineCase={
+        editorLocked || archivedViewOpen || searchOpen ? undefined : handleCommitInlineCase
+      }
+      onStartCreatingCase={
+        editorLocked || archivedViewOpen || searchOpen ? undefined : handleStartCreatingCase
+      }
+      onRenameFolder={editorLocked || archivedViewOpen || searchOpen ? undefined : onRenameFolder}
+      onCreateFolder={editorLocked || archivedViewOpen || searchOpen ? undefined : onCreateFolder}
+      onArchiveFolder={editorLocked || archivedViewOpen || searchOpen ? undefined : onArchiveFolder}
+      onRestoreFolder={
+        editorLocked || !archivedViewOpen || searchOpen ? undefined : onRestoreFolder
+      }
+      onDeleteFolder={editorLocked || !archivedViewOpen || searchOpen ? undefined : onDeleteFolder}
+      onDeleteProject={
+        editorLocked || !archivedViewOpen || searchOpen ? undefined : onDeleteProject
+      }
+      editorLocked={editorLocked}
+      archivedView={archivedViewOpen}
+      creatingProject={
+        archivedViewOpen || openedProjectPath || searchOpen ? false : creatingProject
+      }
+      onCommitInlineProject={
+        editorLocked || archivedViewOpen || searchOpen ? undefined : onCommitInlineProject
+      }
+      onFolderExpand={onFolderExpand}
+      loadingPrefixes={loadingPrefixes}
+      dragOverFolderPath={searchOpen ? null : browseDrag.dragOverFolderPath}
+      draggingSourcePaths={searchOpen ? null : browseDrag.draggingSourcePaths}
+      pinningEnabled={!openedProjectPath && !searchOpen}
+      pinnedProjectPaths={openedProjectPath || searchOpen ? null : pinnedProjectPaths}
+      onTogglePinProject={openedProjectPath || searchOpen ? null : togglePin}
+      isPinnedProject={openedProjectPath || searchOpen ? null : isPinned}
+      onOpenProject={handleOpenProject}
+      openedProjectPath={openedProjectPath}
+      onCloseOpenedProject={handleCloseOpenedProject}
+    />
+  );
+
   const treeColumnBody = searchOpen ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <TreeQuerySearchBar
@@ -693,7 +738,9 @@ function TestRepository({
         onChipsChange={handleSearch}
         placeholder="priority: high · tag: smoke · free text"
       />
-      <div className="min-h-0 flex-1 overflow-y-auto">{searchSidebarTree}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {searchActive ? searchSidebarTree : browseFolderTree}
+      </div>
     </div>
   ) : (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -703,47 +750,7 @@ function TestRepository({
           tooltip="Only archived cases are shown. Click the toolbar button to go back to the main tree."
         />
       ) : null}
-      <RepositoryFolderTree
-        tree={visibleTree}
-        projectsReady={projectsReady}
-        treeStructureLoadingPrefixes={treeStructureLoadingPrefixes}
-        selectedFolderPath={selectedFolderPath}
-        onSelectFolder={handleSelectBrowseFolder}
-        expanded={expanded}
-        onExpandedChange={setExpanded}
-        onContextCreateTestCase={
-          editorLocked || archivedViewOpen ? undefined : onContextCreateTestCase
-        }
-        onCommitInlineCase={
-          editorLocked || archivedViewOpen ? undefined : handleCommitInlineCase
-        }
-        onStartCreatingCase={
-          editorLocked || archivedViewOpen ? undefined : handleStartCreatingCase
-        }
-        onRenameFolder={editorLocked || archivedViewOpen ? undefined : onRenameFolder}
-        onCreateFolder={editorLocked || archivedViewOpen ? undefined : onCreateFolder}
-        onArchiveFolder={editorLocked || archivedViewOpen ? undefined : onArchiveFolder}
-        onRestoreFolder={editorLocked || !archivedViewOpen ? undefined : onRestoreFolder}
-        onDeleteFolder={editorLocked || !archivedViewOpen ? undefined : onDeleteFolder}
-        onDeleteProject={editorLocked || !archivedViewOpen ? undefined : onDeleteProject}
-        editorLocked={editorLocked}
-        archivedView={archivedViewOpen}
-        creatingProject={archivedViewOpen || openedProjectPath ? false : creatingProject}
-        onCommitInlineProject={
-          editorLocked || archivedViewOpen ? undefined : onCommitInlineProject
-        }
-        onFolderExpand={onFolderExpand}
-        loadingPrefixes={loadingPrefixes}
-        dragOverFolderPath={browseDrag.dragOverFolderPath}
-        draggingSourcePaths={browseDrag.draggingSourcePaths}
-        pinningEnabled={!openedProjectPath}
-        pinnedProjectPaths={openedProjectPath ? null : pinnedProjectPaths}
-        onTogglePinProject={openedProjectPath ? null : togglePin}
-        isPinnedProject={openedProjectPath ? null : isPinned}
-        onOpenProject={handleOpenProject}
-        openedProjectPath={openedProjectPath}
-        onCloseOpenedProject={handleCloseOpenedProject}
-      />
+      {browseFolderTree}
     </div>
   );
 
@@ -757,16 +764,14 @@ function TestRepository({
       onRestoreCase={onRestoreCase}
       onDeleteCase={onDeleteCase}
     />
-  ) : searchOpen ? (
+  ) : searchActive ? (
     <RepositoryVirtualCaseList
       {...sharedVirtualListProps}
       caseSelectionConfig={searchSelectionConfig}
       onArchiveCase={onArchiveCase}
       onRestoreCase={onRestoreCase}
       onDeleteCase={onDeleteCase}
-      emptyMessage={
-        activeSearchChips?.length ? "No matching cases found." : "Apply a filter to see results."
-      }
+      emptyMessage="No matching cases found."
     />
   ) : (
     <RepositoryVirtualCaseList
@@ -778,15 +783,19 @@ function TestRepository({
       onRestoreCase={editorLocked ? undefined : onRestoreCase}
       creatingCaseError={creatingCaseError}
       onNewCase={
-        editorLocked || !selectedFolderPath
+        editorLocked || !selectedFolderPath || searchOpen
           ? undefined
           : () => handleStartCreatingCase(selectedFolderPath)
       }
-      dragProps={{
-        pointerDragUI: browseDrag.pointerDragUI,
-        draggingSourcePaths: browseDrag.draggingSourcePaths,
-        handleCaseRowPointerDown: browseDrag.handleCaseRowPointerDown,
-      }}
+      dragProps={
+        searchOpen
+          ? undefined
+          : {
+              pointerDragUI: browseDrag.pointerDragUI,
+              draggingSourcePaths: browseDrag.draggingSourcePaths,
+              handleCaseRowPointerDown: browseDrag.handleCaseRowPointerDown,
+            }
+      }
     />
   );
 
