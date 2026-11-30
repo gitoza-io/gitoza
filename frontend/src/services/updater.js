@@ -9,7 +9,13 @@ import { isTauri } from "../utils/tauriEnv.js";
 import { isUpdateNoticeDismissed } from "../utils/updateNotificationPrefs.js";
 
 const GLOBAL_KEY = "__git_test_lens_updater";
-const CHECK_TIMEOUT_MS = 30000;
+/** Manifest / availability check only (small JSON). */
+const CHECK_TIMEOUT_MS = 30_000;
+/**
+ * Download + install for all platforms (Windows setup, macOS .app.tar.gz, Linux AppImage).
+ * Large enough for slow links (~36MB Mac payload needs several minutes at ~1 Mbps).
+ */
+const INSTALL_TIMEOUT_MS = 10 * 60_000;
 
 /** Local `tauri.conf.json` placeholder (`0.0.0-dev`); skip launch toast against production. */
 function isLocalDevAppVersion(version) {
@@ -181,6 +187,6 @@ export async function installPendingUpdate(update) {
     throw new Error("Update is not available.");
   }
 
-  await update.downloadAndInstall(undefined, { timeout: CHECK_TIMEOUT_MS });
+  await update.downloadAndInstall(undefined, { timeout: INSTALL_TIMEOUT_MS });
   await relaunch();
 }
