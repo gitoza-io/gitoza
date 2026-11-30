@@ -10,12 +10,25 @@ import { GITOZA_WORK_BRANCH } from "../constants/git";
  * @param {{ onSuccess?: (slug?: string) => void }} options - onSuccess called after a successful clone with the new workspace slug
  */
 export function useGitConnect({ onSuccess } = {}) {
-  const [mode, setMode] = useState("ssh");
+  const [mode, setModeState] = useState("ssh");
   const [remoteUrl, setRemoteUrl] = useState("");
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [systemKeyDetected, setSystemKeyDetected] = useState(false);
+
+  /** Switch SSH/HTTPS and drop a URL that does not match the target mode. */
+  const setMode = (nextMode) => {
+    setModeState(nextMode);
+    setError("");
+    setRemoteUrl((prev) => {
+      const url = prev.trim();
+      if (!url) return prev;
+      if (nextMode === "ssh" && !url.startsWith("git@")) return "";
+      if (nextMode === "https" && url.startsWith("git@")) return "";
+      return prev;
+    });
+  };
 
   useEffect(() => {
     if (mode === "ssh") {

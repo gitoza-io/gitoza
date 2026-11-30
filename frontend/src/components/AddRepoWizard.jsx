@@ -15,7 +15,6 @@ import { createPlayground } from "../services/api";
 import OnboardingPageShell from "./OnboardingPageShell";
 import SshSetupGuide from "./SshSetupGuide";
 
-const HANDBOOK_SSH_URL = "git@github.com:gitoza-io/gitoza-handbook.git";
 const HANDBOOK_HTTPS_URL = "https://github.com/gitoza-io/gitoza-handbook.git";
 
 /**
@@ -61,7 +60,9 @@ function AddRepoWizard({ onSuccess, onClose, variant = "fullscreen" }) {
   };
 
   const fillHandbookDemo = () => {
-    setRemoteUrl(mode === "ssh" ? HANDBOOK_SSH_URL : HANDBOOK_HTTPS_URL);
+    // Public handbook clones anonymously over HTTPS; SSH always needs a key on GitHub.
+    setMode("https");
+    setRemoteUrl(HANDBOOK_HTTPS_URL);
     setError("");
     setPlaygroundError("");
   };
@@ -79,7 +80,8 @@ function AddRepoWizard({ onSuccess, onClose, variant = "fullscreen" }) {
         Use Gitoza handbook demo
       </button>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        Official handbook sample. Public clone; read-only upstream — fork to customize.
+        Official handbook sample. Switches to HTTPS for a public clone (no token needed);
+        read-only upstream — fork to customize.
       </p>
     </div>
   );
