@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { CloudDownload, FolderOpen, Loader2, X } from "lucide-react";
+import { CloudDownload, FolderOpen, Loader2 } from "lucide-react";
 import {
-  clearJunitResultsRoot,
   getJunitFileSummary,
   getJunitResultsRoot,
   listJunitTree,
@@ -48,6 +47,7 @@ function absoluteResultsPath(root, relative) {
 function Automation({
   activeRepoSlug,
   storageSyncConfigured = false,
+  onOpenStorageSyncSettings,
   sidebarFooter,
   sidebarTitleRight,
 }) {
@@ -155,26 +155,6 @@ function Automation({
       await loadRootNodes(activeRepoSlug);
     } catch (err) {
       setError(getInvokeErrorMessage(err) || "Failed to open folder");
-    }
-  }, [activeRepoSlug, applyRootResponse, clearDetailState, clearOpenFocus, loadRootNodes]);
-
-  const handleClearFolder = useCallback(async () => {
-    if (!activeRepoSlug) return;
-    setError("");
-    try {
-      const resp = await clearJunitResultsRoot(activeRepoSlug);
-      applyRootResponse(resp);
-      setChildrenByKey({});
-      setExpanded({});
-      clearOpenFocus();
-      clearDetailState();
-      if (resp?.path) {
-        await loadRootNodes(activeRepoSlug);
-      } else {
-        setRootNodes([]);
-      }
-    } catch (err) {
-      setError(getInvokeErrorMessage(err) || "Failed to clear folder");
     }
   }, [activeRepoSlug, applyRootResponse, clearDetailState, clearOpenFocus, loadRootNodes]);
 
@@ -407,31 +387,32 @@ function Automation({
     </Tooltip>
   );
 
-  const clearFolderButton = resultsRoot ? (
-    <Tooltip label="Clear results folder" placement="bottom">
-      <button
-        type="button"
-        onClick={handleClearFolder}
-        className={TOOLBAR_BTN_BASE}
-        aria-label="Clear results folder"
-      >
-        <X className="h-4 w-4" />
-      </button>
-    </Tooltip>
-  ) : null;
-
-  const importButton = storageSyncConfigured ? (
+  const importNeedsConfig = !storageSyncConfigured;
+  const importButton = (
     <Tooltip
-      label="Download or refresh CI JUnit artifacts from Storage Sync into the results cache, then reload the tree."
+      label={
+        importNeedsConfig
+          ? "Configure Storage Sync in Project Settings to import CI JUnit artifacts."
+          : "Download or refresh CI JUnit artifacts from Storage Sync into the results cache, then reload the tree."
+      }
       placement="bottom"
     >
       <button
         type="button"
-        onClick={handleImportFromStorage}
-        disabled={syncing || noWorkspace}
+        onClick={() => {
+          if (noWorkspace || syncing) return;
+          if (importNeedsConfig) {
+            onOpenStorageSyncSettings?.();
+            return;
+          }
+          void handleImportFromStorage();
+        }}
+        disabled={noWorkspace || syncing}
         aria-busy={syncing}
-        className={TOOLBAR_BTN_BASE}
-        aria-label="Import from Storage Sync"
+        className={`${TOOLBAR_BTN_BASE}${importNeedsConfig && !noWorkspace ? " opacity-40" : ""}`}
+        aria-label={
+          importNeedsConfig ? "Open Storage Sync settings" : "Import from Storage Sync"
+        }
       >
         {syncing ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -440,7 +421,7 @@ function Automation({
         )}
       </button>
     </Tooltip>
-  ) : null;
+  );
 
   const toolbar = (
     <TreeToolbar
@@ -449,7 +430,6 @@ function Automation({
       extraActions={
         <>
           {openFolderButton}
-          {clearFolderButton}
           {importButton}
         </>
       }
