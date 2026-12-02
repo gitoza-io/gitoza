@@ -125,9 +125,12 @@ function CaseExpandedBody({ caseRow, detail, loading, error }) {
 function JunitFileReportPanel({
   fileName,
   filePath,
+  /** Absolute path for the detail subtitle; API calls still use relative `filePath`. */
+  displayPath = null,
   summary = null,
   repoSlug = null,
 }) {
+  const subtitlePath = displayPath || filePath;
   const [filter, setFilter] = useState("all");
   const [expandedKeys, setExpandedKeys] = useState({});
   const [detailByKey, setDetailByKey] = useState({});
@@ -197,8 +200,10 @@ function JunitFileReportPanel({
     <DetailPanel
       title={fileName}
       subtitle={
-        filePath ? (
-          <span className="break-all font-mono">{filePath}</span>
+        subtitlePath ? (
+          <span className="break-all font-mono" title={subtitlePath}>
+            {subtitlePath}
+          </span>
         ) : null
       }
     >

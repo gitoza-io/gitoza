@@ -35,6 +35,16 @@ function parentJunitPath(path) {
   return normalized.slice(0, i);
 }
 
+/** Join results root + relative tree path for absolute display (API still uses relative). */
+function absoluteResultsPath(root, relative) {
+  if (!relative) return root || "";
+  if (!root) return relative;
+  const sep = String(root).includes("\\") ? "\\" : "/";
+  const trimmedRoot = String(root).replace(/[/\\]+$/, "");
+  const trimmedRel = String(relative).replace(/^[/\\]+/, "").replace(/[/\\]/g, sep);
+  return `${trimmedRoot}${sep}${trimmedRel}`;
+}
+
 function Automation({
   activeRepoSlug,
   storageSyncConfigured = false,
@@ -275,8 +285,8 @@ function Automation({
     (node) => {
       if (!node || node.node_type !== "dir" || !node.path) return;
       setOpenedFolderPath(node.path);
-      setOpenedFolderName(node.name || node.path);
-      setSelection({ kind: "dir", path: node.path, name: node.name });
+      setOpenedFolderName(node.path);
+      setSelection({ kind: "dir", path: node.path, name: node.path });
       setFileSummary(null);
       setExpanded((prev) => ({ ...prev, [node.path]: true }));
       if (childrenByKey[node.path] == null) {
@@ -292,14 +302,14 @@ function Automation({
     if (!parentPath) {
       clearOpenFocus();
       if (leaving) {
-        setSelection({ kind: "dir", path: leaving, name: openedFolderName || leaving });
+        setSelection({ kind: "dir", path: leaving, name: leaving });
       }
       return;
     }
-    const parentName = parentPath.split("/").filter(Boolean).pop() || parentPath;
+    const parentLeaf = parentPath.split("/").filter(Boolean).pop() || parentPath;
     setOpenedFolderPath(parentPath);
-    setOpenedFolderName(parentName);
-    setSelection({ kind: "dir", path: parentPath, name: parentName });
+    setOpenedFolderName(parentPath);
+    setSelection({ kind: "dir", path: parentPath, name: parentPath });
     setFileSummary(null);
     setExpanded((prev) => {
       const next = { ...prev };
@@ -308,17 +318,23 @@ function Automation({
       return next;
     });
     if (childrenByKey[parentPath] == null) {
-      void loadChildren({ node_type: "dir", path: parentPath, name: parentName });
+      void loadChildren({ node_type: "dir", path: parentPath, name: parentLeaf });
     }
   }, [
     openedFolderPath,
-    openedFolderName,
     clearOpenFocus,
     childrenByKey,
     loadChildren,
   ]);
 
   const noWorkspace = !activeRepoSlug;
+
+  const resultsRootSubtitle = resultsRoot ? (
+    <span className="break-all font-mono text-xs" title={resultsRoot}>
+      {rootInferred ? "Using " : ""}
+      {resultsRoot}
+    </span>
+  ) : null;
 
   let detailColumn;
   if (noWorkspace) {
@@ -348,13 +364,14 @@ function Automation({
       <JunitFileReportPanel
         fileName={selection.name}
         filePath={selection.path}
+        displayPath={absoluteResultsPath(resultsRoot, selection.path)}
         summary={fileSummary}
         repoSlug={activeRepoSlug}
       />
     );
   } else if (selection?.kind === "dir") {
     detailColumn = (
-      <DetailPanel>
+      <DetailPanel title={selection.name} subtitle={resultsRootSubtitle}>
         <DetailPanelEmpty
           title={selection.name}
           description="Double-click the folder to open it, or expand with the chevron to browse JUnit XML files."
@@ -363,7 +380,7 @@ function Automation({
     );
   } else {
     detailColumn = (
-      <DetailPanel>
+      <DetailPanel title="Select a result" subtitle={resultsRootSubtitle}>
         <DetailPanelEmpty
           title="Select a result"
           description={
@@ -375,12 +392,6 @@ function Automation({
       </DetailPanel>
     );
   }
-
-  const rootLabel = resultsRoot
-    ? resultsRoot.length > 48
-      ? `…${resultsRoot.slice(-46)}`
-      : resultsRoot
-    : null;
 
   const openFolderButton = (
     <Tooltip label="Open results folder…" placement="bottom">
@@ -453,15 +464,6 @@ function Automation({
           titleRight={sidebarTitleRight}
           toolbar={toolbar}
         />
-        {rootLabel ? (
-          <p
-            className="mt-1 truncate px-1 text-[11px] text-slate-400 dark:text-slate-500"
-            title={resultsRoot}
-          >
-            {rootInferred ? "Using " : ""}
-            {rootLabel}
-          </p>
-        ) : null}
         <AutomationSyncStatusLine
           feedback={syncFeedback}
           onDismiss={() => setSyncFeedback(null)}
