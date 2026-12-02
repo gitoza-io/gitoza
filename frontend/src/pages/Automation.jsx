@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
-import { CloudDownload, FolderOpen, Loader2 } from "lucide-react";
+import { ArrowLeft, CloudDownload, FolderOpen, Loader2 } from "lucide-react";
 import {
   getJunitFileSummary,
   getJunitResultsRoot,
@@ -14,15 +13,20 @@ import DetailPanel from "../components/DetailPanel";
 import DetailPanelEmpty from "../components/DetailPanelEmpty";
 import DetailPanelLoading from "../components/DetailPanelLoading";
 import JunitFileReportPanel from "../components/JunitFileReportPanel";
+import JunitResultsPathBar from "../components/JunitResultsPathBar";
 import JunitResultsTree, { expandKeyFor } from "../components/JunitResultsTree";
 import PageMessage from "../components/PageMessage";
 import SidebarSection from "../components/SidebarSection";
 import Tooltip from "../components/Tooltip";
 import TreeToolbar from "../components/TreeToolbar";
 import { useRefetchWhenActive } from "../components/PersistentView";
-import { TOOLBAR_BTN_BASE } from "../constants/toolbarStyles";
+import { TOOLBAR_BTN_BASE, TOOLBAR_BTN_SELECTED } from "../constants/toolbarStyles";
 import { getInvokeErrorMessage } from "../utils/invokeError";
 import { formatAutomationSyncFeedback } from "../utils/formatAutomationSyncFeedback";
+import {
+  loadResultsRootHistory,
+  pushResultsRootHistory,
+} from "../utils/resultsRootHistory";
 
 const STORAGE_KEYS = { sidebarWidth: "automation.col.sidebarWidth" };
 
@@ -53,6 +57,7 @@ function Automation({
 }) {
   const [resultsRoot, setResultsRoot] = useState(null);
   const [rootInferred, setRootInferred] = useState(false);
+  const [storagePath, setStoragePath] = useState(null);
   const [rootNodes, setRootNodes] = useState([]);
   const [childrenByKey, setChildrenByKey] = useState({});
   const [expanded, setExpanded] = useState({});
@@ -66,13 +71,21 @@ function Automation({
   const [error, setError] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState(null);
+  const [pathPickerOpen, setPathPickerOpen] = useState(false);
+  const [pathHistory, setPathHistory] = useState([]);
 
   const applyRootResponse = useCallback((resp) => {
     const path = resp?.path?.trim() || null;
     setResultsRoot(path);
     setRootInferred(Boolean(resp?.inferred));
+    setStoragePath(resp?.storage_path?.trim() || null);
     return path;
   }, []);
+
+  useEffect(() => {
+    setPathHistory(loadResultsRootHistory(activeRepoSlug));
+    setPathPickerOpen(false);
+  }, [activeRepoSlug]);
 
   const loadRootNodes = useCallback(async (slug) => {
     if (!slug) {
@@ -105,6 +118,7 @@ function Automation({
   const refreshRoot = useCallback(async () => {
     if (!activeRepoSlug) {
       setResultsRoot(null);
+      setStoragePath(null);
       setRootNodes([]);
       setChildrenByKey({});
       setExpanded({});
@@ -136,27 +150,32 @@ function Automation({
 
   useRefetchWhenActive(refreshRoot);
 
-  const handleOpenFolder = useCallback(async () => {
-    if (!activeRepoSlug) return;
-    setError("");
-    try {
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        title: "Open JUnit results folder",
-      });
-      if (!selected || typeof selected !== "string") return;
-      const resp = await setJunitResultsRoot(selected, activeRepoSlug);
-      applyRootResponse(resp);
-      setChildrenByKey({});
-      setExpanded({});
-      clearOpenFocus();
-      clearDetailState();
-      await loadRootNodes(activeRepoSlug);
-    } catch (err) {
-      setError(getInvokeErrorMessage(err) || "Failed to open folder");
-    }
-  }, [activeRepoSlug, applyRootResponse, clearDetailState, clearOpenFocus, loadRootNodes]);
+  const closePathPicker = useCallback(() => {
+    setPathPickerOpen(false);
+  }, []);
+
+  const handleApplyResultsPath = useCallback(
+    async (path) => {
+      if (!activeRepoSlug) throw new Error("Select a workspace first");
+      setError("");
+      try {
+        const resp = await setJunitResultsRoot(path, activeRepoSlug);
+        applyRootResponse(resp);
+        setPathHistory(pushResultsRootHistory(activeRepoSlug, path));
+        setChildrenByKey({});
+        setExpanded({});
+        clearOpenFocus();
+        clearDetailState();
+        await loadRootNodes(activeRepoSlug);
+        setPathPickerOpen(false);
+      } catch (err) {
+        const message = getInvokeErrorMessage(err) || "Failed to set results folder";
+        setError(message);
+        throw new Error(message);
+      }
+    },
+    [activeRepoSlug, applyRootResponse, clearDetailState, clearOpenFocus, loadRootNodes],
+  );
 
   const handleImportFromStorage = useCallback(async () => {
     if (!activeRepoSlug || !storageSyncConfigured || syncing) return;
@@ -374,15 +393,26 @@ function Automation({
   }
 
   const openFolderButton = (
-    <Tooltip label="Open results folder…" placement="bottom">
+    <Tooltip
+      label={pathPickerOpen ? "Back to tree" : "Choose results folder…"}
+      placement="bottom"
+    >
       <button
         type="button"
-        onClick={handleOpenFolder}
+        onClick={() => {
+          if (noWorkspace) return;
+          setPathPickerOpen((open) => !open);
+        }}
         disabled={noWorkspace}
-        className={TOOLBAR_BTN_BASE}
-        aria-label="Open results folder"
+        className={`${TOOLBAR_BTN_BASE} ${pathPickerOpen ? TOOLBAR_BTN_SELECTED : ""}`}
+        aria-label={pathPickerOpen ? "Back to tree" : "Choose results folder"}
+        aria-pressed={pathPickerOpen}
       >
-        <FolderOpen className="h-4 w-4" />
+        {pathPickerOpen ? (
+          <ArrowLeft className="h-4 w-4" />
+        ) : (
+          <FolderOpen className="h-4 w-4" />
+        )}
       </button>
     </Tooltip>
   );
@@ -426,13 +456,9 @@ function Automation({
   const toolbar = (
     <TreeToolbar
       sortButton={null}
-      searchNode={null}
-      extraActions={
-        <>
-          {openFolderButton}
-          {importButton}
-        </>
-      }
+      searchNode={openFolderButton}
+      onBeforeAction={pathPickerOpen ? closePathPicker : undefined}
+      extraActions={importButton}
     />
   );
 
@@ -449,6 +475,15 @@ function Automation({
           onDismiss={() => setSyncFeedback(null)}
         />
       </div>
+      {pathPickerOpen && !noWorkspace ? (
+        <JunitResultsPathBar
+          initialPath={resultsRoot}
+          storagePath={storagePath}
+          recentPaths={pathHistory}
+          onApply={handleApplyResultsPath}
+          onClose={closePathPicker}
+        />
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {noWorkspace ? (
           <div className="flex flex-1 items-center justify-center px-3">

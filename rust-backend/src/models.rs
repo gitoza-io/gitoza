@@ -1572,6 +1572,9 @@ pub struct JunitResultsRootResponse {
     /// true when path was inferred from Storage Sync / cache (not user-saved).
     #[serde(default)]
     pub inferred: bool,
+    /// Always the inferred Storage Sync / import-cache path when available (even if `path` is a user-saved root).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_path: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

@@ -161,24 +161,23 @@ pub fn infer_results_root(state: &AppState, repo_slug: &str) -> Option<PathBuf> 
 }
 
 pub fn get_results_root(state: &AppState, repo_slug: &str) -> JunitResultsRootResponse {
+    let storage_path =
+        infer_results_root(state, repo_slug).map(|p| p.to_string_lossy().into_owned());
+
     if let Some(saved) = load_saved_results_root(state, repo_slug) {
         let pb = PathBuf::from(&saved);
         if pb.is_dir() {
             return JunitResultsRootResponse {
                 path: Some(saved),
                 inferred: false,
+                storage_path,
             };
         }
     }
-    match infer_results_root(state, repo_slug) {
-        Some(p) => JunitResultsRootResponse {
-            path: Some(p.to_string_lossy().into_owned()),
-            inferred: true,
-        },
-        None => JunitResultsRootResponse {
-            path: None,
-            inferred: false,
-        },
+    JunitResultsRootResponse {
+        path: storage_path.clone(),
+        inferred: storage_path.is_some(),
+        storage_path,
     }
 }
 
