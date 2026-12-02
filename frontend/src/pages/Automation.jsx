@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { CloudDownload, FolderOpen, Loader2, X } from "lucide-react";
 import {
   clearJunitResultsRoot,
   getJunitFileSummary,
@@ -18,11 +19,21 @@ import JunitResultsTree, { expandKeyFor } from "../components/JunitResultsTree";
 import PageMessage from "../components/PageMessage";
 import SidebarSection from "../components/SidebarSection";
 import Tooltip from "../components/Tooltip";
+import TreeToolbar from "../components/TreeToolbar";
 import { useRefetchWhenActive } from "../components/PersistentView";
+import { TOOLBAR_BTN_BASE } from "../constants/toolbarStyles";
 import { getInvokeErrorMessage } from "../utils/invokeError";
 import { formatAutomationSyncFeedback } from "../utils/formatAutomationSyncFeedback";
 
 const STORAGE_KEYS = { sidebarWidth: "automation.col.sidebarWidth" };
+
+function parentJunitPath(path) {
+  if (!path) return null;
+  const normalized = String(path).replace(/\/+$/, "");
+  const i = normalized.lastIndexOf("/");
+  if (i <= 0) return null;
+  return normalized.slice(0, i);
+}
 
 function Automation({
   activeRepoSlug,
@@ -37,6 +48,8 @@ function Automation({
   const [expanded, setExpanded] = useState({});
   const [loadingKeys, setLoadingKeys] = useState({});
   const [treeLoading, setTreeLoading] = useState(false);
+  const [openedFolderPath, setOpenedFolderPath] = useState(null);
+  const [openedFolderName, setOpenedFolderName] = useState(null);
   const [selection, setSelection] = useState(null);
   const [fileSummary, setFileSummary] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -74,12 +87,18 @@ function Automation({
     setFileSummary(null);
   }, []);
 
+  const clearOpenFocus = useCallback(() => {
+    setOpenedFolderPath(null);
+    setOpenedFolderName(null);
+  }, []);
+
   const refreshRoot = useCallback(async () => {
     if (!activeRepoSlug) {
       setResultsRoot(null);
       setRootNodes([]);
       setChildrenByKey({});
       setExpanded({});
+      clearOpenFocus();
       clearDetailState();
       return;
     }
@@ -88,6 +107,7 @@ function Automation({
       const path = applyRootResponse(resp);
       setChildrenByKey({});
       setExpanded({});
+      clearOpenFocus();
       clearDetailState();
       if (path) {
         await loadRootNodes(activeRepoSlug);
@@ -98,7 +118,7 @@ function Automation({
       setError(getInvokeErrorMessage(err) || "Failed to load results folder");
       setRootNodes([]);
     }
-  }, [activeRepoSlug, applyRootResponse, clearDetailState, loadRootNodes]);
+  }, [activeRepoSlug, applyRootResponse, clearDetailState, clearOpenFocus, loadRootNodes]);
 
   useEffect(() => {
     void refreshRoot();
@@ -120,12 +140,13 @@ function Automation({
       applyRootResponse(resp);
       setChildrenByKey({});
       setExpanded({});
+      clearOpenFocus();
       clearDetailState();
       await loadRootNodes(activeRepoSlug);
     } catch (err) {
       setError(getInvokeErrorMessage(err) || "Failed to open folder");
     }
-  }, [activeRepoSlug, applyRootResponse, clearDetailState, loadRootNodes]);
+  }, [activeRepoSlug, applyRootResponse, clearDetailState, clearOpenFocus, loadRootNodes]);
 
   const handleClearFolder = useCallback(async () => {
     if (!activeRepoSlug) return;
@@ -135,6 +156,7 @@ function Automation({
       applyRootResponse(resp);
       setChildrenByKey({});
       setExpanded({});
+      clearOpenFocus();
       clearDetailState();
       if (resp?.path) {
         await loadRootNodes(activeRepoSlug);
@@ -144,7 +166,7 @@ function Automation({
     } catch (err) {
       setError(getInvokeErrorMessage(err) || "Failed to clear folder");
     }
-  }, [activeRepoSlug, applyRootResponse, clearDetailState, loadRootNodes]);
+  }, [activeRepoSlug, applyRootResponse, clearDetailState, clearOpenFocus, loadRootNodes]);
 
   const handleImportFromStorage = useCallback(async () => {
     if (!activeRepoSlug || !storageSyncConfigured || syncing) return;
@@ -164,13 +186,21 @@ function Automation({
       applyRootResponse(resp);
       setChildrenByKey({});
       setExpanded({});
+      clearOpenFocus();
       await loadRootNodes(activeRepoSlug);
     } catch (err) {
       setError(getInvokeErrorMessage(err) || "Import from storage failed");
     } finally {
       setSyncing(false);
     }
-  }, [activeRepoSlug, storageSyncConfigured, syncing, applyRootResponse, loadRootNodes]);
+  }, [
+    activeRepoSlug,
+    storageSyncConfigured,
+    syncing,
+    applyRootResponse,
+    clearOpenFocus,
+    loadRootNodes,
+  ]);
 
   const loadChildren = useCallback(
     async (node) => {
@@ -241,6 +271,53 @@ function Automation({
     [activeRepoSlug],
   );
 
+  const handleOpenFolderFocus = useCallback(
+    (node) => {
+      if (!node || node.node_type !== "dir" || !node.path) return;
+      setOpenedFolderPath(node.path);
+      setOpenedFolderName(node.name || node.path);
+      setSelection({ kind: "dir", path: node.path, name: node.name });
+      setFileSummary(null);
+      setExpanded((prev) => ({ ...prev, [node.path]: true }));
+      if (childrenByKey[node.path] == null) {
+        void loadChildren(node);
+      }
+    },
+    [childrenByKey, loadChildren],
+  );
+
+  const handleCloseOpenedFolder = useCallback(() => {
+    const leaving = openedFolderPath;
+    const parentPath = parentJunitPath(leaving);
+    if (!parentPath) {
+      clearOpenFocus();
+      if (leaving) {
+        setSelection({ kind: "dir", path: leaving, name: openedFolderName || leaving });
+      }
+      return;
+    }
+    const parentName = parentPath.split("/").filter(Boolean).pop() || parentPath;
+    setOpenedFolderPath(parentPath);
+    setOpenedFolderName(parentName);
+    setSelection({ kind: "dir", path: parentPath, name: parentName });
+    setFileSummary(null);
+    setExpanded((prev) => {
+      const next = { ...prev };
+      if (leaving) delete next[leaving];
+      next[parentPath] = true;
+      return next;
+    });
+    if (childrenByKey[parentPath] == null) {
+      void loadChildren({ node_type: "dir", path: parentPath, name: parentName });
+    }
+  }, [
+    openedFolderPath,
+    openedFolderName,
+    clearOpenFocus,
+    childrenByKey,
+    loadChildren,
+  ]);
+
   const noWorkspace = !activeRepoSlug;
 
   let detailColumn;
@@ -280,7 +357,7 @@ function Automation({
       <DetailPanel>
         <DetailPanelEmpty
           title={selection.name}
-          description="Expand this folder in the tree to browse JUnit XML files."
+          description="Double-click the folder to open it, or expand with the chevron to browse JUnit XML files."
         />
       </DetailPanel>
     );
@@ -305,42 +382,67 @@ function Automation({
       : resultsRoot
     : null;
 
-  const toolbar = (
-    <div className="flex flex-wrap items-center gap-1.5 pl-2">
+  const openFolderButton = (
+    <Tooltip label="Open results folder…" placement="bottom">
       <button
         type="button"
         onClick={handleOpenFolder}
         disabled={noWorkspace}
-        className="inline-flex items-center rounded-ui bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+        className={TOOLBAR_BTN_BASE}
+        aria-label="Open results folder"
       >
-        Open folder…
+        <FolderOpen className="h-4 w-4" />
       </button>
-      {resultsRoot ? (
-        <button
-          type="button"
-          onClick={handleClearFolder}
-          className="inline-flex items-center rounded-ui border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-list-hover dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
-        >
-          Clear
-        </button>
-      ) : null}
-      {storageSyncConfigured ? (
-        <Tooltip
-          label="Download or refresh CI JUnit artifacts from Storage Sync into the results cache, then reload the tree."
-          placement="bottom"
-        >
-          <button
-            type="button"
-            onClick={handleImportFromStorage}
-            disabled={syncing || noWorkspace}
-            aria-busy={syncing}
-            className="inline-flex items-center rounded-ui border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-list-hover disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            {syncing ? "Importing…" : "Import from Storage Sync"}
-          </button>
-        </Tooltip>
-      ) : null}
-    </div>
+    </Tooltip>
+  );
+
+  const clearFolderButton = resultsRoot ? (
+    <Tooltip label="Clear results folder" placement="bottom">
+      <button
+        type="button"
+        onClick={handleClearFolder}
+        className={TOOLBAR_BTN_BASE}
+        aria-label="Clear results folder"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </Tooltip>
+  ) : null;
+
+  const importButton = storageSyncConfigured ? (
+    <Tooltip
+      label="Download or refresh CI JUnit artifacts from Storage Sync into the results cache, then reload the tree."
+      placement="bottom"
+    >
+      <button
+        type="button"
+        onClick={handleImportFromStorage}
+        disabled={syncing || noWorkspace}
+        aria-busy={syncing}
+        className={TOOLBAR_BTN_BASE}
+        aria-label="Import from Storage Sync"
+      >
+        {syncing ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <CloudDownload className="h-4 w-4" />
+        )}
+      </button>
+    </Tooltip>
+  ) : null;
+
+  const toolbar = (
+    <TreeToolbar
+      sortButton={null}
+      searchNode={null}
+      extraActions={
+        <>
+          {openFolderButton}
+          {clearFolderButton}
+          {importButton}
+        </>
+      }
+    />
   );
 
   const sidebarColumn = (
@@ -386,8 +488,12 @@ function Automation({
                   }
                 : null
             }
+            openedFolderPath={openedFolderPath}
+            openedFolderName={openedFolderName}
             onToggleExpand={handleToggleExpand}
             onSelect={handleSelect}
+            onOpenFolder={handleOpenFolderFocus}
+            onCloseOpenedFolder={handleCloseOpenedFolder}
             emptyMessage={
               resultsRoot
                 ? "No JUnit XML files in this folder."
