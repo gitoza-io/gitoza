@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { getJunitCaseDetail } from "../services/api";
 import { getInvokeErrorMessage } from "../utils/invokeError";
@@ -136,6 +136,15 @@ function JunitFileReportPanel({
   const [detailByKey, setDetailByKey] = useState({});
   const [loadingKeys, setLoadingKeys] = useState({});
   const [errorByKey, setErrorByKey] = useState({});
+
+  const summaryPathKey = summary?.path ?? filePath;
+  useEffect(() => {
+    setFilter("all");
+    setExpandedKeys({});
+    setDetailByKey({});
+    setLoadingKeys({});
+    setErrorByKey({});
+  }, [summaryPathKey]);
 
   const suites = useMemo(() => {
     const list = summary?.suites ?? [];

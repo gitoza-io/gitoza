@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, CloudDownload, FolderOpen, Loader2 } from "lucide-react";
 import {
   getJunitFileSummary,
@@ -48,6 +48,13 @@ function absoluteResultsPath(root, relative) {
   return `${trimmedRoot}${sep}${trimmedRel}`;
 }
 
+function basenameJunitPath(path) {
+  if (!path) return "";
+  const normalized = String(path).replace(/[/\\]+$/, "");
+  const parts = normalized.split(/[/\\]/).filter(Boolean);
+  return parts[parts.length - 1] || path;
+}
+
 function Automation({
   activeRepoSlug,
   storageSyncConfigured = false,
@@ -73,6 +80,7 @@ function Automation({
   const [syncFeedback, setSyncFeedback] = useState(null);
   const [pathPickerOpen, setPathPickerOpen] = useState(false);
   const [pathHistory, setPathHistory] = useState([]);
+  const fileSummaryFetchIdRef = useRef(0);
 
   const applyRootResponse = useCallback((resp) => {
     const path = resp?.path?.trim() || null;
@@ -259,21 +267,28 @@ function Automation({
       if (!activeRepoSlug || !node) return;
       setError("");
       if (node.node_type === "dir") {
+        fileSummaryFetchIdRef.current += 1;
         setSelection({ kind: "dir", path: node.path, name: node.name });
         setFileSummary(null);
+        setDetailLoading(false);
         return;
       }
       if (node.node_type === "file") {
+        const fetchId = ++fileSummaryFetchIdRef.current;
         setSelection({ kind: "file", path: node.path, name: node.name });
         setDetailLoading(true);
         try {
           const summary = await getJunitFileSummary(node.path, activeRepoSlug);
+          if (fileSummaryFetchIdRef.current !== fetchId) return;
           setFileSummary(summary);
         } catch (err) {
+          if (fileSummaryFetchIdRef.current !== fetchId) return;
           setFileSummary(null);
           setError(getInvokeErrorMessage(err) || "Failed to parse JUnit file");
         } finally {
-          setDetailLoading(false);
+          if (fileSummaryFetchIdRef.current === fetchId) {
+            setDetailLoading(false);
+          }
         }
       }
     },
@@ -357,17 +372,28 @@ function Automation({
       </DetailPanel>
     );
   } else if (selection?.kind === "file") {
-    detailColumn = detailLoading ? (
-      <DetailPanelLoading />
-    ) : (
-      <JunitFileReportPanel
-        fileName={selection.name}
-        filePath={selection.path}
-        displayPath={absoluteResultsPath(resultsRoot, selection.path)}
-        summary={fileSummary}
-        repoSlug={activeRepoSlug}
-      />
-    );
+    const summaryMatches =
+      fileSummary?.path != null && fileSummary.path === selection.path;
+    const showPath = summaryMatches
+      ? selection.path
+      : fileSummary?.path ?? selection.path;
+    const showName = summaryMatches
+      ? selection.name
+      : fileSummary?.path
+        ? basenameJunitPath(fileSummary.path)
+        : selection.name;
+    detailColumn =
+      detailLoading && !fileSummary ? (
+        <DetailPanelLoading />
+      ) : (
+        <JunitFileReportPanel
+          fileName={showName}
+          filePath={showPath}
+          displayPath={absoluteResultsPath(resultsRoot, showPath)}
+          summary={fileSummary}
+          repoSlug={activeRepoSlug}
+        />
+      );
   } else if (selection?.kind === "dir") {
     detailColumn = (
       <DetailPanel title={selection.name} subtitle={resultsRootSubtitle}>
