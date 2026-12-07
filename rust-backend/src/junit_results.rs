@@ -97,6 +97,11 @@ fn is_junit_xml_name(name: &str) -> bool {
     lower.ends_with(".xml")
 }
 
+fn is_html_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".html") || lower.ends_with(".htm")
+}
+
 fn validate_relative_path(rel: &str) -> Result<(), String> {
     let rel = rel.trim();
     if rel.is_empty() {
@@ -193,7 +198,11 @@ fn require_root(state: &AppState, repo_slug: &str) -> Result<PathBuf, String> {
     Ok(pb)
 }
 
-fn list_dir_children(root: &Path, rel_dir: &str) -> Result<Vec<JunitTreeNode>, String> {
+fn list_dir_children(
+    root: &Path,
+    rel_dir: &str,
+    include_html: bool,
+) -> Result<Vec<JunitTreeNode>, String> {
     let abs = resolve_under_root(root, rel_dir)?;
     if !abs.is_dir() {
         return Err(format!("Not a directory: {}", abs.display()));
@@ -233,6 +242,17 @@ fn list_dir_children(root: &Path, rel_dir: &str) -> Result<Vec<JunitTreeNode>, S
         } else if meta.is_file() && is_junit_xml_name(&name) {
             nodes.push(JunitTreeNode {
                 node_type: "file".to_string(),
+                name,
+                path: child_rel,
+                suite_name: None,
+                classname: None,
+                case_index: None,
+                result: None,
+                stats: None,
+            });
+        } else if include_html && meta.is_file() && is_html_name(&name) {
+            nodes.push(JunitTreeNode {
+                node_type: "html".to_string(),
                 name,
                 path: child_rel,
                 suite_name: None,
@@ -332,16 +352,18 @@ pub fn list_junit_tree(
     repo_slug: &str,
     path: Option<String>,
     suite_name: Option<String>,
+    include_html: Option<bool>,
 ) -> Result<Vec<JunitTreeNode>, String> {
+    let include_html = include_html.unwrap_or(false);
     let root = require_root(state, repo_slug)?;
     let rel = path.as_deref().unwrap_or("").trim();
     if rel.is_empty() {
-        return list_dir_children(&root, "");
+        return list_dir_children(&root, "", include_html);
     }
     validate_relative_path(rel)?;
     let abs = resolve_under_root(&root, rel)?;
     if abs.is_dir() {
-        return list_dir_children(&root, rel);
+        return list_dir_children(&root, rel, include_html);
     }
     if abs.is_file() && is_junit_xml_name(rel) {
         return match suite_name
@@ -491,17 +513,17 @@ mod tests {
         let state = crate::new_state(tmp.path().join("cfg"));
         save_results_root(&state, "repo", root.to_str().unwrap()).unwrap();
 
-        let top = list_junit_tree(&state, "repo", None, None).unwrap();
+        let top = list_junit_tree(&state, "repo", None, None, None).unwrap();
         assert_eq!(top.len(), 1);
         assert_eq!(top[0].node_type, "dir");
         assert_eq!(top[0].name, "nightly");
 
-        let files = list_junit_tree(&state, "repo", Some("nightly".into()), None).unwrap();
+        let files = list_junit_tree(&state, "repo", Some("nightly".into()), None, None).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].node_type, "file");
 
         let suites =
-            list_junit_tree(&state, "repo", Some("nightly/junit.xml".into()), None).unwrap();
+            list_junit_tree(&state, "repo", Some("nightly/junit.xml".into()), None, None).unwrap();
         assert_eq!(suites.len(), 1);
         assert_eq!(suites[0].node_type, "suite");
         assert_eq!(suites[0].name, "SuiteA");
@@ -511,6 +533,7 @@ mod tests {
             "repo",
             Some("nightly/junit.xml".into()),
             Some("SuiteA".into()),
+            None,
         )
         .unwrap();
         assert_eq!(cases.len(), 2);
@@ -541,5 +564,29 @@ mod tests {
         assert_eq!(bad.result, "failed");
         assert_eq!(bad.case_index, 1);
         assert_eq!(bad.failure_message.as_deref(), Some("boom"));
+    }
+
+    #[test]
+    fn list_tree_include_html_flag() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path().join("results");
+        fs::create_dir_all(root.join("nightly")).unwrap();
+        fs::write(root.join("nightly/junit.xml"), sample_xml()).unwrap();
+        fs::write(root.join("nightly/log.html"), "<html><body>log</body></html>").unwrap();
+
+        let state = crate::new_state(tmp.path().join("cfg"));
+        save_results_root(&state, "repo", root.to_str().unwrap()).unwrap();
+
+        let without =
+            list_junit_tree(&state, "repo", Some("nightly".into()), None, Some(false)).unwrap();
+        assert_eq!(without.len(), 1);
+        assert_eq!(without[0].node_type, "file");
+        assert_eq!(without[0].name, "junit.xml");
+
+        let with =
+            list_junit_tree(&state, "repo", Some("nightly".into()), None, Some(true)).unwrap();
+        assert_eq!(with.len(), 2);
+        assert!(with.iter().any(|n| n.node_type == "file" && n.name == "junit.xml"));
+        assert!(with.iter().any(|n| n.node_type == "html" && n.name == "log.html"));
     }
 }

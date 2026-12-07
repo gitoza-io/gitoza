@@ -681,8 +681,10 @@ pub async fn list_junit_tree(
     repo: Option<String>,
     path: Option<String>,
     suite_name: Option<String>,
+    include_html: Option<bool>,
 ) -> Result<Vec<gitoza_rust_backend::models::JunitTreeNode>, gitoza_rust_backend::ApiError> {
-    gitoza_rust_backend::ipc_api::list_junit_tree(&**state, repo, path, suite_name).await
+    gitoza_rust_backend::ipc_api::list_junit_tree(&**state, repo, path, suite_name, include_html)
+        .await
 }
 
 #[tauri::command]

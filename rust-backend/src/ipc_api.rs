@@ -6568,10 +6568,12 @@ pub async fn list_junit_tree(
     repo: Option<String>,
     path: Option<String>,
     suite_name: Option<String>,
+    include_html: Option<bool>,
 ) -> Result<Vec<models::JunitTreeNode>, ApiError> {
     let slug = crate::resolve_repo_slug(state, repo.as_deref())
         .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
-    crate::junit_results::list_junit_tree(state, &slug, path, suite_name).map_err(ApiError::internal)
+    crate::junit_results::list_junit_tree(state, &slug, path, suite_name, include_html)
+        .map_err(ApiError::internal)
 }
 
 pub async fn get_junit_file_summary(

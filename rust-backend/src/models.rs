@@ -1519,7 +1519,7 @@ pub struct JunitNodeStats {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JunitTreeNode {
-    /// `dir` | `file` | `suite` | `case`
+    /// `dir` | `file` | `html` | `suite` | `case`
     pub node_type: String,
     pub name: String,
     /// Relative path under results root (file or directory).

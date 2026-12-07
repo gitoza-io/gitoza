@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, CloudDownload, FolderOpen, Loader2 } from "lucide-react";
+import { ArrowLeft, CloudDownload, FolderOpen, Globe, Loader2 } from "lucide-react";
 import {
   getJunitFileSummary,
   getJunitResultsRoot,
@@ -27,6 +27,7 @@ import {
   loadResultsRootHistory,
   pushResultsRootHistory,
 } from "../utils/resultsRootHistory";
+import { openPathInExplorer } from "../utils/openPathInExplorer";
 
 const STORAGE_KEYS = { sidebarWidth: "automation.col.sidebarWidth" };
 
@@ -55,6 +56,30 @@ function basenameJunitPath(path) {
   return parts[parts.length - 1] || path;
 }
 
+function showHtmlReportsStorageKey(repoSlug) {
+  return `automation.showHtmlReports.${repoSlug}`;
+}
+
+function loadShowHtmlReports(repoSlug) {
+  const slug = (repoSlug ?? "").trim();
+  if (!slug || typeof localStorage === "undefined") return false;
+  try {
+    return localStorage.getItem(showHtmlReportsStorageKey(slug)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveShowHtmlReports(repoSlug, enabled) {
+  const slug = (repoSlug ?? "").trim();
+  if (!slug || typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(showHtmlReportsStorageKey(slug), enabled ? "1" : "0");
+  } catch {
+    /* ignore quota */
+  }
+}
+
 function Automation({
   activeRepoSlug,
   storageSyncConfigured = false,
@@ -80,6 +105,9 @@ function Automation({
   const [syncFeedback, setSyncFeedback] = useState(null);
   const [pathPickerOpen, setPathPickerOpen] = useState(false);
   const [pathHistory, setPathHistory] = useState([]);
+  const [showHtmlReports, setShowHtmlReports] = useState(() =>
+    loadShowHtmlReports(activeRepoSlug),
+  );
   const fileSummaryFetchIdRef = useRef(0);
 
   const applyRootResponse = useCallback((resp) => {
@@ -93,25 +121,29 @@ function Automation({
   useEffect(() => {
     setPathHistory(loadResultsRootHistory(activeRepoSlug));
     setPathPickerOpen(false);
+    setShowHtmlReports(loadShowHtmlReports(activeRepoSlug));
   }, [activeRepoSlug]);
 
-  const loadRootNodes = useCallback(async (slug) => {
-    if (!slug) {
-      setRootNodes([]);
-      return;
-    }
-    setTreeLoading(true);
-    setError("");
-    try {
-      const rows = await listJunitTree(slug, {});
-      setRootNodes(Array.isArray(rows) ? rows : []);
-    } catch (err) {
-      setRootNodes([]);
-      setError(getInvokeErrorMessage(err) || "Failed to load results tree");
-    } finally {
-      setTreeLoading(false);
-    }
-  }, []);
+  const loadRootNodes = useCallback(
+    async (slug, includeHtml = showHtmlReports) => {
+      if (!slug) {
+        setRootNodes([]);
+        return;
+      }
+      setTreeLoading(true);
+      setError("");
+      try {
+        const rows = await listJunitTree(slug, { includeHtml });
+        setRootNodes(Array.isArray(rows) ? rows : []);
+      } catch (err) {
+        setRootNodes([]);
+        setError(getInvokeErrorMessage(err) || "Failed to load results tree");
+      } finally {
+        setTreeLoading(false);
+      }
+    },
+    [showHtmlReports],
+  );
 
   const clearDetailState = useCallback(() => {
     setSelection(null);
@@ -226,7 +258,10 @@ function Automation({
       if (!ek) return;
       setLoadingKeys((prev) => ({ ...prev, [ek]: true }));
       try {
-        const rows = await listJunitTree(activeRepoSlug, { path: node.path });
+        const rows = await listJunitTree(activeRepoSlug, {
+          path: node.path,
+          includeHtml: showHtmlReports,
+        });
         setChildrenByKey((prev) => ({
           ...prev,
           [ek]: Array.isArray(rows) ? rows : [],
@@ -242,8 +277,33 @@ function Automation({
         });
       }
     },
-    [activeRepoSlug],
+    [activeRepoSlug, showHtmlReports],
   );
+
+  const openHtmlReport = useCallback(
+    async (relativePath) => {
+      if (!resultsRoot || !relativePath) return;
+      const abs = absoluteResultsPath(resultsRoot, relativePath);
+      try {
+        await openPathInExplorer(abs);
+      } catch (err) {
+        setError(getInvokeErrorMessage(err) || "Failed to open HTML report");
+      }
+    },
+    [resultsRoot],
+  );
+
+  const handleToggleShowHtmlReports = useCallback(() => {
+    if (!activeRepoSlug) return;
+    setShowHtmlReports((prev) => {
+      const next = !prev;
+      saveShowHtmlReports(activeRepoSlug, next);
+      setChildrenByKey({});
+      setExpanded({});
+      void loadRootNodes(activeRepoSlug, next);
+      return next;
+    });
+  }, [activeRepoSlug, loadRootNodes]);
 
   const handleToggleExpand = useCallback(
     (node) => {
@@ -273,6 +333,14 @@ function Automation({
         setDetailLoading(false);
         return;
       }
+      if (node.node_type === "html") {
+        fileSummaryFetchIdRef.current += 1;
+        setSelection({ kind: "html", path: node.path, name: node.name });
+        setFileSummary(null);
+        setDetailLoading(false);
+        await openHtmlReport(node.path);
+        return;
+      }
       if (node.node_type === "file") {
         const fetchId = ++fileSummaryFetchIdRef.current;
         setSelection({ kind: "file", path: node.path, name: node.name });
@@ -292,7 +360,7 @@ function Automation({
         }
       }
     },
-    [activeRepoSlug],
+    [activeRepoSlug, openHtmlReport],
   );
 
   const handleOpenFolderFocus = useCallback(
@@ -371,6 +439,34 @@ function Automation({
         />
       </DetailPanel>
     );
+  } else if (selection?.kind === "html") {
+    const absHtml = absoluteResultsPath(resultsRoot, selection.path);
+    detailColumn = (
+      <DetailPanel
+        title={selection.name}
+        subtitle={
+          absHtml ? (
+            <span className="break-all font-mono text-xs" title={absHtml}>
+              {absHtml}
+            </span>
+          ) : null
+        }
+      >
+        <DetailPanelEmpty
+          title="HTML report"
+          description="Opened in your default browser."
+        />
+        <div className="flex justify-center pb-6">
+          <button
+            type="button"
+            className="rounded-ui border border-slate-300 px-3 py-1.5 text-sm font-medium text-ink hover:bg-list-hover dark:border-slate-600"
+            onClick={() => void openHtmlReport(selection.path)}
+          >
+            Open again
+          </button>
+        </div>
+      </DetailPanel>
+    );
   } else if (selection?.kind === "file") {
     const summaryMatches =
       fileSummary?.path != null && fileSummary.path === selection.path;
@@ -443,6 +539,24 @@ function Automation({
     </Tooltip>
   );
 
+  const showHtmlButton = (
+    <Tooltip
+      label={showHtmlReports ? "Hide HTML reports" : "Show HTML reports"}
+      placement="bottom"
+    >
+      <button
+        type="button"
+        onClick={handleToggleShowHtmlReports}
+        disabled={noWorkspace}
+        className={`${TOOLBAR_BTN_BASE} ${showHtmlReports ? TOOLBAR_BTN_SELECTED : ""}`}
+        aria-label={showHtmlReports ? "Hide HTML reports" : "Show HTML reports"}
+        aria-pressed={showHtmlReports}
+      >
+        <Globe className="h-4 w-4" />
+      </button>
+    </Tooltip>
+  );
+
   const importNeedsConfig = !storageSyncConfigured;
   const importButton = (
     <Tooltip
@@ -482,7 +596,12 @@ function Automation({
   const toolbar = (
     <TreeToolbar
       sortButton={null}
-      searchNode={openFolderButton}
+      searchNode={
+        <div className="flex items-center gap-1">
+          {openFolderButton}
+          {showHtmlButton}
+        </div>
+      }
       onBeforeAction={pathPickerOpen ? closePathPicker : undefined}
       extraActions={importButton}
     />

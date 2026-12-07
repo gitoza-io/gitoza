@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, ChevronRight, FileCode2, Workflow } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, FileCode2, Globe, Workflow } from "lucide-react";
 import Tooltip from "./Tooltip";
 import {
   TREE_PADDING_PER_LEVEL,
@@ -31,7 +31,7 @@ function expandKeyFor(node) {
 }
 
 /**
- * Lazy JUnit results tree: directories and XML files only (XML is the leaf).
+ * Lazy JUnit results tree: directories, XML files, optional HTML reports.
  * Wiki-style open-focus: double-click a folder to enter; Back pops up.
  * Row chrome matches Tickets FolderTreeRow (guides, gap-0.5, font-medium, py-1.5 label).
  */
@@ -50,7 +50,13 @@ function JunitResultsTree({
   emptyMessage = "No JUnit XML files in this folder.",
 }) {
   const renderNode = (node, depth) => {
-    if (node.node_type !== "dir" && node.node_type !== "file") return null;
+    if (
+      node.node_type !== "dir" &&
+      node.node_type !== "file" &&
+      node.node_type !== "html"
+    ) {
+      return null;
+    }
 
     const key = nodeKey(node);
     const ek = expandKeyFor(node);
@@ -63,6 +69,10 @@ function JunitResultsTree({
     if (node.node_type === "file") {
       icon = (
         <FileCode2 className="h-4 w-4 shrink-0 text-indigo-500 dark:text-indigo-400" />
+      );
+    } else if (node.node_type === "html") {
+      icon = (
+        <Globe className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
       );
     } else if (canExpand && depth === 0) {
       icon = (
@@ -87,7 +97,12 @@ function JunitResultsTree({
                   e.preventDefault();
                   onOpenFolder?.(node);
                 }
-              : undefined
+              : node.node_type === "html"
+                ? (e) => {
+                    e.preventDefault();
+                    onSelect?.(node);
+                  }
+                : undefined
           }
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {

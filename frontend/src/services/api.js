@@ -756,8 +756,16 @@ export const setJunitResultsRoot = (path, repoSlug = null) =>
 export const clearJunitResultsRoot = (repoSlug = null) =>
   invoke("clear_junit_results_root", { repo: repoSlug });
 
-export const listJunitTree = (repoSlug = null, { path = null, suiteName = null } = {}) =>
-  invoke("list_junit_tree", { repo: repoSlug, path, suiteName });
+export const listJunitTree = (
+  repoSlug = null,
+  { path = null, suiteName = null, includeHtml = false } = {},
+) =>
+  invoke("list_junit_tree", {
+    repo: repoSlug,
+    path,
+    suiteName,
+    includeHtml: Boolean(includeHtml),
+  });
 
 export const getJunitFileSummary = (path, repoSlug = null) =>
   invoke("get_junit_file_summary", { repo: repoSlug, path });
