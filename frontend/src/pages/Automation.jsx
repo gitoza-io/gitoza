@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, CloudDownload, FolderOpen, Globe, Loader2 } from "lucide-react";
 import {
   getJunitFileSummary,
@@ -80,6 +80,12 @@ function saveShowHtmlReports(repoSlug, enabled) {
   }
 }
 
+/** Drop HTML report nodes for display when the HTML toggle is off. */
+function withoutHtmlNodes(nodes) {
+  if (!Array.isArray(nodes)) return [];
+  return nodes.filter((n) => n?.node_type !== "html");
+}
+
 function Automation({
   activeRepoSlug,
   storageSyncConfigured = false,
@@ -124,26 +130,24 @@ function Automation({
     setShowHtmlReports(loadShowHtmlReports(activeRepoSlug));
   }, [activeRepoSlug]);
 
-  const loadRootNodes = useCallback(
-    async (slug, includeHtml = showHtmlReports) => {
-      if (!slug) {
-        setRootNodes([]);
-        return;
-      }
-      setTreeLoading(true);
-      setError("");
-      try {
-        const rows = await listJunitTree(slug, { includeHtml });
-        setRootNodes(Array.isArray(rows) ? rows : []);
-      } catch (err) {
-        setRootNodes([]);
-        setError(getInvokeErrorMessage(err) || "Failed to load results tree");
-      } finally {
-        setTreeLoading(false);
-      }
-    },
-    [showHtmlReports],
-  );
+  const loadRootNodes = useCallback(async (slug) => {
+    if (!slug) {
+      setRootNodes([]);
+      return;
+    }
+    setTreeLoading(true);
+    setError("");
+    try {
+      // Always fetch HTML so the toggle can show/hide without refetching or resetting expand.
+      const rows = await listJunitTree(slug, { includeHtml: true });
+      setRootNodes(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setRootNodes([]);
+      setError(getInvokeErrorMessage(err) || "Failed to load results tree");
+    } finally {
+      setTreeLoading(false);
+    }
+  }, []);
 
   const clearDetailState = useCallback(() => {
     setSelection(null);
@@ -260,7 +264,7 @@ function Automation({
       try {
         const rows = await listJunitTree(activeRepoSlug, {
           path: node.path,
-          includeHtml: showHtmlReports,
+          includeHtml: true,
         });
         setChildrenByKey((prev) => ({
           ...prev,
@@ -277,7 +281,7 @@ function Automation({
         });
       }
     },
-    [activeRepoSlug, showHtmlReports],
+    [activeRepoSlug],
   );
 
   const openHtmlReport = useCallback(
@@ -293,17 +297,31 @@ function Automation({
     [resultsRoot],
   );
 
+  const visibleRootNodes = useMemo(
+    () => (showHtmlReports ? rootNodes : withoutHtmlNodes(rootNodes)),
+    [rootNodes, showHtmlReports],
+  );
+
+  const visibleChildrenByKey = useMemo(() => {
+    if (showHtmlReports) return childrenByKey;
+    const next = {};
+    for (const [key, rows] of Object.entries(childrenByKey)) {
+      next[key] = withoutHtmlNodes(rows);
+    }
+    return next;
+  }, [childrenByKey, showHtmlReports]);
+
   const handleToggleShowHtmlReports = useCallback(() => {
     if (!activeRepoSlug) return;
     setShowHtmlReports((prev) => {
       const next = !prev;
       saveShowHtmlReports(activeRepoSlug, next);
-      setChildrenByKey({});
-      setExpanded({});
-      void loadRootNodes(activeRepoSlug, next);
+      if (!next) {
+        setSelection((sel) => (sel?.kind === "html" ? null : sel));
+      }
       return next;
     });
-  }, [activeRepoSlug, loadRootNodes]);
+  }, [activeRepoSlug]);
 
   const handleToggleExpand = useCallback(
     (node) => {
@@ -505,7 +523,7 @@ function Automation({
         <DetailPanelEmpty
           title="Select a result"
           description={
-            rootNodes.length
+            visibleRootNodes.length
               ? "Choose a JUnit file from the tree."
               : "This folder has no JUnit XML files yet. Add reports locally or import from Storage Sync."
           }
@@ -638,8 +656,8 @@ function Automation({
           <div className="px-3 py-6 text-sm text-slate-500">Loading…</div>
         ) : (
           <JunitResultsTree
-            nodes={rootNodes}
-            childrenByKey={childrenByKey}
+            nodes={visibleRootNodes}
+            childrenByKey={visibleChildrenByKey}
             expanded={expanded}
             loadingKeys={loadingKeys}
             selection={
