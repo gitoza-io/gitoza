@@ -27,7 +27,7 @@ import {
   loadResultsRootHistory,
   pushResultsRootHistory,
 } from "../utils/resultsRootHistory";
-import { openPathInExplorer } from "../utils/openPathInExplorer";
+import { openLocalHtmlFile } from "../utils/openLocalHtmlFile";
 
 const STORAGE_KEYS = { sidebarWidth: "automation.col.sidebarWidth" };
 
@@ -285,7 +285,7 @@ function Automation({
       if (!resultsRoot || !relativePath) return;
       const abs = absoluteResultsPath(resultsRoot, relativePath);
       try {
-        await openPathInExplorer(abs);
+        await openLocalHtmlFile(abs, { resultsRoot });
       } catch (err) {
         setError(getInvokeErrorMessage(err) || "Failed to open HTML report");
       }
@@ -454,7 +454,7 @@ function Automation({
       >
         <DetailPanelEmpty
           title="HTML report"
-          description="Opened in your default browser."
+          description="Opens in your default browser (Mac, Windows, Linux)."
         />
         <div className="flex justify-center pb-6">
           <button
@@ -462,7 +462,7 @@ function Automation({
             className="rounded-ui border border-slate-300 px-3 py-1.5 text-sm font-medium text-ink hover:bg-list-hover dark:border-slate-600"
             onClick={() => void openHtmlReport(selection.path)}
           >
-            Open again
+            Open in browser
           </button>
         </div>
       </DetailPanel>
