@@ -1,5 +1,7 @@
 # Gitoza
 
+English | [Deutsch](README.de.md)
+
 **Gitoza** is a local-first desktop app for **test management** and **task tracking as files in Git** (Task-as-Code + Test-as-Code). Everything lives as Markdown in the repository—with YAML frontmatter for metadata—so the app runs on your machine with no central cloud database for that data.
 
 ![Gitoza — execute test cases in a suite with case preview](https://assets.gitoza.com/demos/readme-test-run-suite.gif)
@@ -12,7 +14,7 @@ Built for QA and engineering teams who want planning and verification in the sam
 - **GitHub Releases:** Stable tags also publish the same installers on [GitHub Releases](https://github.com/gitoza-io/gitoza/releases) (RC builds are not published there).
 - **Source:** this repository (see [Build from source](#build-from-source) below).
 
-
+**Windows:** Microsoft SmartScreen may warn that the app is unrecognized. Choose **More info** → **Run anyway**. Installers from [gitoza.com](https://gitoza.com) and GitHub Releases are the official builds.
 
 ## Link tickets, wiki, and tests
 
