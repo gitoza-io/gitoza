@@ -756,8 +756,16 @@ export const setJunitResultsRoot = (path, repoSlug = null) =>
 export const clearJunitResultsRoot = (repoSlug = null) =>
   invoke("clear_junit_results_root", { repo: repoSlug });
 
-export const listJunitTree = (repoSlug = null, { path = null, suiteName = null } = {}) =>
-  invoke("list_junit_tree", { repo: repoSlug, path, suiteName });
+export const listJunitTree = (
+  repoSlug = null,
+  { path = null, suiteName = null, includeHtml = false } = {},
+) =>
+  invoke("list_junit_tree", {
+    repo: repoSlug,
+    path,
+    suiteName,
+    includeHtml: Boolean(includeHtml),
+  });
 
 export const getJunitFileSummary = (path, repoSlug = null) =>
   invoke("get_junit_file_summary", { repo: repoSlug, path });
@@ -789,7 +797,6 @@ export const getTickets = (repoSlug = null, extraParams = {}) =>
     ticketType: extraParams.ticket_type || extraParams.ticketType || extraParams.type || null,
     tag: extraParams.tag || null,
     assignedTo: extraParams.assigned_to || extraParams.assignedTo || null,
-    sprint: extraParams.sprint || null,
     release: extraParams.release || null,
     project: extraParams.project || null,
     parent: extraParams.parent || null,
@@ -877,7 +884,6 @@ export const createTicket = (payload, repoSlug = null) =>
       tags: payload.tags ?? [],
       assigned_to: payload.assigned_to ?? "",
       reporter: payload.reporter ?? "",
-      sprint: payload.sprint ?? "",
       release: payload.release ?? "",
       parent: payload.parent ?? "",
       body: payload.body ?? null,
@@ -897,7 +903,6 @@ export const updateTicket = (filePath, payload, repoSlug = null) =>
     ticketType: payload.type ?? payload.ticket_type ?? null,
     body: payload.body ?? null,
     assignedTo: payload.assigned_to ?? null,
-    sprint: payload.sprint ?? null,
     release: payload.release ?? null,
     parent: payload.parent ?? null,
     params: payload.params ?? null,

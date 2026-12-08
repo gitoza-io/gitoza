@@ -842,7 +842,6 @@ fn parse_ticket_from_front_matter(
         updated_by: yaml_str(&lower, "updated_by"),
         assigned_to: yaml_str(&lower, "assigned_to"),
         reporter: yaml_str(&lower, "reporter"),
-        sprint: yaml_str(&lower, "sprint"),
         release: yaml_str(&lower, "release"),
         parent: yaml_str(&lower, "parent"),
         comments: parse_comments_from_yaml_value(
@@ -959,11 +958,6 @@ pub(crate) fn ticket_detail_to_front_matter(
             fm.insert("reporter".to_string(), serde_yaml::Value::String(v.clone()));
         }
     }
-    if let Some(v) = &d.sprint {
-        if !v.trim().is_empty() {
-            fm.insert("sprint".to_string(), serde_yaml::Value::String(v.clone()));
-        }
-    }
     if let Some(v) = &d.release {
         if !v.trim().is_empty() {
             fm.insert("release".to_string(), serde_yaml::Value::String(v.clone()));
@@ -995,7 +989,6 @@ pub(crate) struct UpsertTicketArgs {
     pub(crate) updated_by: Option<String>,
     pub(crate) assigned_to: Option<String>,
     pub(crate) reporter: Option<String>,
-    pub(crate) sprint: Option<String>,
     pub(crate) release: Option<String>,
     pub(crate) parent: Option<String>,
     pub(crate) params: BTreeMap<String, String>,
@@ -1047,7 +1040,7 @@ INSERT INTO tickets
   (ticket_id, title, tags, type, status, priority, file_path, repo_slug, indexed_at,
    updated_at, updated_by, assigned_to, reporter, sprint, release, parent, params)
 VALUES
-  (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+  (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, NULL, ?14, ?15, ?16)
 ON CONFLICT(repo_slug, file_path) DO UPDATE SET
   ticket_id = excluded.ticket_id,
   title = excluded.title,
@@ -1060,7 +1053,7 @@ ON CONFLICT(repo_slug, file_path) DO UPDATE SET
   updated_by = COALESCE(excluded.updated_by, tickets.updated_by),
   assigned_to = excluded.assigned_to,
   reporter = excluded.reporter,
-  sprint = excluded.sprint,
+  sprint = NULL,
   release = excluded.release,
   parent = excluded.parent,
   params = excluded.params
@@ -1079,7 +1072,6 @@ ON CONFLICT(repo_slug, file_path) DO UPDATE SET
             a.updated_by,
             a.assigned_to,
             a.reporter,
-            a.sprint,
             a.release,
             a.parent,
             params_json,
@@ -1108,7 +1100,6 @@ fn detail_to_upsert(
         updated_by,
         assigned_to: d.assigned_to.clone(),
         reporter: d.reporter.clone(),
-        sprint: d.sprint.clone(),
         release: d.release.clone(),
         parent: d.parent.clone(),
         params: normalize_params_for_storage(d.params.clone()),
@@ -1306,7 +1297,6 @@ pub(crate) struct QueryTicketsArgs {
     pub(crate) ticket_type: Option<String>,
     pub(crate) tag: Option<String>,
     pub(crate) assigned_to: Option<String>,
-    pub(crate) sprint: Option<String>,
     pub(crate) release: Option<String>,
     /// Exact match on tickets.parent (children of this ticket id).
     pub(crate) parent: Option<String>,
@@ -1341,11 +1331,10 @@ fn build_query_tickets_conditions(
 
     if let Some(s) = args.search.as_ref().filter(|s| !s.trim().is_empty()) {
         conditions.push(
-            "(ticket_id LIKE ? OR title LIKE ? OR tags LIKE ? OR sprint LIKE ? OR release LIKE ?)"
-                .to_string(),
+            "(ticket_id LIKE ? OR title LIKE ? OR tags LIKE ? OR release LIKE ?)".to_string(),
         );
         let like = format!("%{}%", s.trim());
-        for _ in 0..5 {
+        for _ in 0..4 {
             params_vec.push(like.clone().into());
         }
     }
@@ -1367,10 +1356,6 @@ fn build_query_tickets_conditions(
     }
     if let Some(s) = args.assigned_to.as_ref().filter(|s| !s.trim().is_empty()) {
         conditions.push("LOWER(TRIM(assigned_to)) = LOWER(?)".to_string());
-        params_vec.push(s.trim().to_string().into());
-    }
-    if let Some(s) = args.sprint.as_ref().filter(|s| !s.trim().is_empty()) {
-        conditions.push("LOWER(TRIM(sprint)) = LOWER(?)".to_string());
         params_vec.push(s.trim().to_string().into());
     }
     if let Some(s) = args.release.as_ref().filter(|s| !s.trim().is_empty()) {
@@ -1447,7 +1432,6 @@ fn map_ticket_list_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<models::Yaml
         updated_by: row.get("updated_by")?,
         assigned_to: row.get("assigned_to")?,
         reporter: row.get("reporter")?,
-        sprint: row.get("sprint")?,
         release: row.get("release")?,
         parent: row.get("parent")?,
     })
@@ -1466,7 +1450,7 @@ pub(crate) fn query_tickets_db(
         "type".to_string(),
         "updated_at".to_string(),
         "indexed_at".to_string(),
-        "sprint".to_string(),
+        "release".to_string(),
     ]);
     let sort_by = if allowed_sort.contains(&args.sort_by) {
         args.sort_by.clone()
@@ -1494,7 +1478,7 @@ pub(crate) fn query_tickets_db(
         r#"
 SELECT ticket_id, title, tags, type, status, priority,
        file_path, repo_slug, indexed_at, updated_at, updated_by,
-       assigned_to, reporter, sprint, release, parent
+       assigned_to, reporter, release, parent
 FROM tickets
 WHERE {where_sql}
 ORDER BY {sort_by} {direction}
@@ -1518,14 +1502,7 @@ pub(crate) fn distinct_ticket_values(
     repo_slug: &str,
     column: &str,
 ) -> Result<Vec<String>> {
-    let allowed = [
-        "status",
-        "priority",
-        "type",
-        "assigned_to",
-        "sprint",
-        "release",
-    ];
+    let allowed = ["status", "priority", "type", "assigned_to", "release"];
     if !allowed.contains(&column) {
         return Ok(vec![]);
     }
@@ -1831,7 +1808,6 @@ mod tests {
                 updated_by: Some("DbUser".to_string()),
                 assigned_to: None,
                 reporter: None,
-                sprint: None,
                 release: None,
                 parent: None,
                 params: BTreeMap::new(),
@@ -1862,7 +1838,6 @@ mod tests {
             updated_by: None,
             assigned_to: None,
             reporter: Some("Alice".to_string()),
-            sprint: None,
             release: None,
             parent: None,
             comments: vec![],
@@ -2277,7 +2252,6 @@ mod tests {
                 ticket_type: None,
                 tag: None,
                 assigned_to: None,
-                sprint: None,
                 release: None,
                 parent: None,
                 ticket_id: None,
@@ -2303,7 +2277,6 @@ mod tests {
                 ticket_type: None,
                 tag: None,
                 assigned_to: None,
-                sprint: None,
                 release: None,
                 parent: None,
                 ticket_id: Some("DEMO-1".to_string()),
@@ -2370,7 +2343,6 @@ mod tests {
                 ticket_type: None,
                 tag: None,
                 assigned_to: None,
-                sprint: None,
                 release: Some(TICKET_RELEASE_NONE.to_string()),
                 parent: None,
                 ticket_id: None,
@@ -2397,7 +2369,6 @@ mod tests {
                 ticket_type: None,
                 tag: None,
                 assigned_to: None,
-                sprint: None,
                 release: Some("demo/1.0".to_string()),
                 parent: None,
                 ticket_id: None,
@@ -2412,5 +2383,60 @@ mod tests {
         .unwrap();
         assert_eq!(total, 1);
         assert_eq!(items[0].ticket_id, "DEMO-2");
+    }
+
+    #[test]
+    fn ticket_detail_to_front_matter_omits_legacy_sprint() {
+        let detail = models::YamlTicketDetail {
+            ticket_id: "DEMO-1".to_string(),
+            title: Some("Demo".to_string()),
+            tags: vec![],
+            ticket_type: Some("task".to_string()),
+            status: Some("open".to_string()),
+            priority: Some("medium".to_string()),
+            file_path: ".gitoza/tasks/tickets/demo/DEMO-1.md".to_string(),
+            body: "Body".to_string(),
+            raw: String::new(),
+            updated_at: None,
+            updated_by: None,
+            assigned_to: None,
+            reporter: None,
+            release: None,
+            parent: None,
+            comments: vec![],
+            params: BTreeMap::new(),
+        };
+        let fm = ticket_detail_to_front_matter(&detail);
+        assert!(!fm.contains_key("sprint"));
+    }
+
+    #[test]
+    fn write_ticket_drops_legacy_sprint_yaml_key() {
+        let raw = "---\ntitle: Demo\ntype: task\nstatus: open\npriority: medium\nsprint: old-sprint\n---\nBody\n";
+        let detail = models::YamlTicketDetail {
+            ticket_id: "DEMO-1".to_string(),
+            title: Some("Demo".to_string()),
+            tags: vec![],
+            ticket_type: Some("task".to_string()),
+            status: Some("open".to_string()),
+            priority: Some("medium".to_string()),
+            file_path: ".gitoza/tasks/tickets/demo/DEMO-1.md".to_string(),
+            body: "Body".to_string(),
+            raw: raw.to_string(),
+            updated_at: None,
+            updated_by: None,
+            assigned_to: None,
+            reporter: None,
+            release: None,
+            parent: None,
+            comments: vec![],
+            params: BTreeMap::new(),
+        };
+        let desired = ticket_detail_to_front_matter(&detail);
+        let existing = crate::parse_front_matter_mapping(raw).expect("parse fm");
+        let merged = crate::merge_front_matter_canonical_order(existing, &desired);
+        assert!(!merged.contains_key(serde_yaml::Value::String("sprint".to_string())));
+        let emitted = serde_yaml::to_string(&serde_yaml::Value::Mapping(merged)).unwrap();
+        assert!(!emitted.contains("sprint:"));
     }
 }

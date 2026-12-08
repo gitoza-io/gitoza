@@ -612,8 +612,6 @@ function TicketsPage({
             draft.assigned_to !== undefined
               ? (draft.assigned_to || "").trim() || null
               : prev.assigned_to,
-          sprint:
-            draft.sprint !== undefined ? (draft.sprint || "").trim() || null : prev.sprint,
           release:
             draft.release !== undefined ? (draft.release || "").trim() || null : prev.release,
           parent:
@@ -914,7 +912,6 @@ function TicketsPage({
           priority: payload.priority ?? t.priority,
           tags: payload.tags ?? t.tags,
           assigned_to: payload.assigned_to ?? t.assigned_to,
-          sprint: payload.sprint ?? t.sprint,
           release: payload.release ?? t.release,
           parent: payload.parent ?? t.parent,
           ...(updated?.updated_at != null ? { updated_at: updated.updated_at } : {}),

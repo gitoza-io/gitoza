@@ -681,8 +681,10 @@ pub async fn list_junit_tree(
     repo: Option<String>,
     path: Option<String>,
     suite_name: Option<String>,
+    include_html: Option<bool>,
 ) -> Result<Vec<gitoza_rust_backend::models::JunitTreeNode>, gitoza_rust_backend::ApiError> {
-    gitoza_rust_backend::ipc_api::list_junit_tree(&**state, repo, path, suite_name).await
+    gitoza_rust_backend::ipc_api::list_junit_tree(&**state, repo, path, suite_name, include_html)
+        .await
 }
 
 #[tauri::command]
@@ -1306,7 +1308,6 @@ pub async fn list_tickets(
     ticket_type: Option<String>,
     tag: Option<String>,
     assigned_to: Option<String>,
-    sprint: Option<String>,
     release: Option<String>,
     project: Option<String>,
     parent: Option<String>,
@@ -1326,7 +1327,6 @@ pub async fn list_tickets(
         ticket_type,
         tag,
         assigned_to,
-        sprint,
         release,
         project,
         parent,
@@ -1451,7 +1451,6 @@ pub async fn update_ticket(
     ticket_type: Option<String>,
     body: Option<String>,
     assigned_to: Option<String>,
-    sprint: Option<String>,
     release: Option<String>,
     parent: Option<String>,
     params: Option<std::collections::BTreeMap<String, String>>,
@@ -1467,7 +1466,6 @@ pub async fn update_ticket(
         ticket_type,
         body,
         assigned_to,
-        sprint,
         release,
         parent,
         params,

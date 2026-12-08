@@ -16,11 +16,13 @@ const SELECTABLE_ROW_FOCUS_CLASS =
  * @param {boolean} [props.selectionOnParent=false] - When true, selected background is drawn by parent wrapper; row uses no bg so highlight can span full width.
  * @param {boolean} [props.selectable=true] - If false, uses base row style only (e.g. folder/run parent).
  * @param {number} [props.paddingLeft] - Inline style paddingLeft for tree indent.
- * @param {'open'|'closed'} [props.expandIcon] - 'open' = ChevronDown, 'closed' = ChevronRight, omit = spacer for alignment.
+ * @param {'open'|'closed'|'none'} [props.expandIcon] - 'open' = ChevronDown, 'closed' = ChevronRight, 'none' = no chevron, omit = spacer.
+ * @param {(e: React.MouseEvent) => void} [props.onExpandClick] - When set, chevron is a button (expand without selecting).
  * @param {React.ReactNode} [props.icon] - Leading icon (e.g. FileText, Folder).
  * @param {React.ReactNode} [props.label] - Main content (string or node). Rendered in min-w-0 flex-1.
  * @param {React.ReactNode} [props.right] - Trailing slot (badge, buttons, pass/fail icons).
  * @param {(e?: React.MouseEvent) => void} [props.onClick]
+ * @param {(e: React.MouseEvent) => void} [props.onDoubleClick]
  * @param {(e: React.MouseEvent) => void} [props.onContextMenu]
  * @param {React.ReactNode} [props.children] - When set, renders only a wrapper div with base class and children (for custom layout, e.g. RunListTree run row).
  */
@@ -30,10 +32,12 @@ function SidebarRow({
   selectable = true,
   paddingLeft,
   expandIcon,
+  onExpandClick,
   icon,
   label,
   right,
   onClick,
+  onDoubleClick,
   onContextMenu,
   className = "",
   children,
@@ -53,14 +57,37 @@ function SidebarRow({
     );
   }
 
-  const expandNode =
-    expandIcon === "none" ? null : expandIcon === "open" ? (
-      <ChevronDown className={CHEVRON_SIZE} />
-    ) : expandIcon === "closed" ? (
-      <ChevronRight className={CHEVRON_SIZE} />
-    ) : (
-      <span className="inline-block w-3.5 shrink-0" aria-hidden />
-    );
+  let expandNode;
+  if (expandIcon === "none") {
+    expandNode = null;
+  } else if (expandIcon === "open" || expandIcon === "closed") {
+    const chevron =
+      expandIcon === "open" ? (
+        <ChevronDown className={CHEVRON_SIZE} aria-hidden />
+      ) : (
+        <ChevronRight className={CHEVRON_SIZE} aria-hidden />
+      );
+    if (typeof onExpandClick === "function") {
+      expandNode = (
+        <button
+          type="button"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+          aria-expanded={expandIcon === "open"}
+          aria-label={expandIcon === "open" ? "Collapse" : "Expand"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onExpandClick(e);
+          }}
+        >
+          {chevron}
+        </button>
+      );
+    } else {
+      expandNode = chevron;
+    }
+  } else {
+    expandNode = <span className="inline-block w-3.5 shrink-0" aria-hidden />;
+  }
 
   const content = (
     <>
@@ -83,6 +110,7 @@ function SidebarRow({
         className={`${rowClass} ${SELECTABLE_ROW_FOCUS_CLASS}${extraClass}`}
         style={style}
         onClick={(e) => onClick?.(e)}
+        onDoubleClick={(e) => onDoubleClick?.(e)}
         onKeyDown={(e) => {
           const target = e.target;
           const isEditable =
@@ -108,6 +136,7 @@ function SidebarRow({
       className={`${sidebarRowBaseClass} select-none ${SELECTABLE_ROW_FOCUS_CLASS}${extraClass}`}
       style={style}
       onClick={(e) => onClick?.(e)}
+      onDoubleClick={(e) => onDoubleClick?.(e)}
       onContextMenu={onContextMenu}
     >
       {content}

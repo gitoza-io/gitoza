@@ -797,8 +797,9 @@ export default function StorageSyncSettingsPanel({
           CI JUnit uploads
         </h3>
         <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          For <strong>Import from Storage Sync</strong> in <strong>Test Results</strong>, upload
-          XML under the workspace slug folder (required so Import can find this workspace):
+          For the <strong>Import from Storage Sync</strong> toolbar action in{" "}
+          <strong>Test Results</strong>, upload XML under the workspace slug folder (required so
+          Import can find this workspace):
         </p>
         <p className="mt-2">
           <code className="break-all rounded-ui bg-slate-200 px-1.5 py-1 text-xs dark:bg-slate-800">
@@ -806,7 +807,7 @@ export default function StorageSyncSettingsPanel({
           </code>
         </p>
         <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          Then open <strong>Test Results</strong> and click <strong>Import from Storage Sync</strong>.
+          Then open <strong>Test Results</strong> and use the cloud-download toolbar icon to import.
           CI snippets:{" "}
           <code className="rounded-ui bg-slate-200 px-1 py-0.5 text-xs dark:bg-slate-800">
             docs/arch/automation/README-ci-upload.md

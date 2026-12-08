@@ -77,7 +77,12 @@ pub async fn continue_rebase_until_done(repo_path: &Path) -> Result<RebaseContin
         }
         let out_lower = cont.output.to_lowercase();
         if out_lower.contains("conflict") {
+            let _ = crate::ticket_comments::auto_merge_ticket_comment_conflicts(repo_path).await;
             let (files, contents) = read_conflicts(repo_path).await?;
+            if files.is_empty() {
+                // Comment-only (and other auto-merged) conflicts cleared — continue rebase.
+                continue;
+            }
             return Ok(RebaseContinueResult::MoreConflicts(files, contents));
         }
         if out_lower.contains("nothing to commit")

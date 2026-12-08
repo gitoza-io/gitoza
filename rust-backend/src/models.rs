@@ -1519,7 +1519,7 @@ pub struct JunitNodeStats {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JunitTreeNode {
-    /// `dir` | `file` | `suite` | `case`
+    /// `dir` | `file` | `html` | `suite` | `case`
     pub node_type: String,
     pub name: String,
     /// Relative path under results root (file or directory).
@@ -1572,6 +1572,9 @@ pub struct JunitResultsRootResponse {
     /// true when path was inferred from Storage Sync / cache (not user-saved).
     #[serde(default)]
     pub inferred: bool,
+    /// Always the inferred Storage Sync / import-cache path when available (even if `path` is a user-saved root).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_path: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1603,7 +1606,6 @@ pub struct YamlTicketListItem {
     pub updated_by: Option<String>,
     pub assigned_to: Option<String>,
     pub reporter: Option<String>,
-    pub sprint: Option<String>,
     pub release: Option<String>,
     pub parent: Option<String>,
 }
@@ -1635,7 +1637,6 @@ pub struct YamlTicketDetail {
     pub updated_by: Option<String>,
     pub assigned_to: Option<String>,
     pub reporter: Option<String>,
-    pub sprint: Option<String>,
     pub release: Option<String>,
     pub parent: Option<String>,
     #[serde(default)]
@@ -1656,8 +1657,6 @@ pub struct YamlTicketFilters {
     pub tags: Vec<String>,
     #[serde(default)]
     pub assigned_to: Vec<String>,
-    #[serde(default)]
-    pub sprints: Vec<String>,
     #[serde(default)]
     pub releases: Vec<String>,
     #[serde(default)]
@@ -1686,8 +1685,6 @@ pub struct CreateTicketRequest {
     pub assigned_to: String,
     #[serde(default)]
     pub reporter: String,
-    #[serde(default)]
-    pub sprint: String,
     #[serde(default)]
     pub release: String,
     #[serde(default)]

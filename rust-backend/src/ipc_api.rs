@@ -6568,10 +6568,12 @@ pub async fn list_junit_tree(
     repo: Option<String>,
     path: Option<String>,
     suite_name: Option<String>,
+    include_html: Option<bool>,
 ) -> Result<Vec<models::JunitTreeNode>, ApiError> {
     let slug = crate::resolve_repo_slug(state, repo.as_deref())
         .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
-    crate::junit_results::list_junit_tree(state, &slug, path, suite_name).map_err(ApiError::internal)
+    crate::junit_results::list_junit_tree(state, &slug, path, suite_name, include_html)
+        .map_err(ApiError::internal)
 }
 
 pub async fn get_junit_file_summary(
@@ -6620,7 +6622,6 @@ pub async fn list_tickets(
     ticket_type: Option<String>,
     tag: Option<String>,
     assigned_to: Option<String>,
-    sprint: Option<String>,
     release: Option<String>,
     project: Option<String>,
     parent: Option<String>,
@@ -6679,7 +6680,6 @@ pub async fn list_tickets(
             ticket_type,
             tag,
             assigned_to,
-            sprint,
             release,
             parent,
             ticket_id,
@@ -6720,7 +6720,6 @@ pub async fn get_ticket_filters(
         assigned_to: crate::dedupe_assignees_case_insensitive(
             crate::tickets::distinct_ticket_values(&conn, &slug, "assigned_to").unwrap_or_default(),
         ),
-        sprints: crate::tickets::distinct_ticket_values(&conn, &slug, "sprint").unwrap_or_default(),
         releases: crate::tickets::distinct_ticket_values(&conn, &slug, "release")
             .unwrap_or_default(),
         param_keys: crate::tickets::all_ticket_param_keys(&conn, &slug).unwrap_or_default(),
@@ -7145,12 +7144,6 @@ pub async fn create_ticket(
             serde_yaml::Value::String(at.clone()),
         );
     }
-    if !payload.sprint.trim().is_empty() {
-        fm.insert(
-            "sprint".to_string(),
-            serde_yaml::Value::String(payload.sprint.trim().to_string()),
-        );
-    }
     if !payload.release.trim().is_empty() {
         fm.insert(
             "release".to_string(),
@@ -7202,7 +7195,6 @@ pub async fn create_ticket(
         updated_by: Some(git_name),
         assigned_to: assigned_to_canonical,
         reporter: Some(reporter),
-        sprint: Some(payload.sprint.trim().to_string()).filter(|s| !s.is_empty()),
         release: Some(payload.release.trim().to_string()).filter(|s| !s.is_empty()),
         parent: Some(payload.parent.trim().to_string()).filter(|s| !s.is_empty()),
         params: params_for_yaml,
@@ -7235,7 +7227,6 @@ pub async fn update_ticket(
     ticket_type: Option<String>,
     body: Option<String>,
     assigned_to: Option<String>,
-    sprint: Option<String>,
     release: Option<String>,
     parent: Option<String>,
     params: Option<BTreeMap<String, String>>,
@@ -7279,7 +7270,6 @@ pub async fn update_ticket(
         incoming_assigned_to = crate::canonicalize_assignee_for_repo(&conn, &slug, raw)
             .map_err(|e| ApiError::internal(format!("{e:#}")))?;
     }
-    let incoming_sprint = crate::resolve_optional_string_patch(sprint.as_deref(), &existing.sprint);
     let incoming_release =
         crate::resolve_optional_string_patch(release.as_deref(), &existing.release);
     let incoming_parent = crate::resolve_optional_string_patch(parent.as_deref(), &existing.parent);
@@ -7289,14 +7279,25 @@ pub async fn update_ticket(
     };
     let existing_params = crate::normalize_params_for_storage(existing.params.clone());
     let incoming_body = body.clone().unwrap_or_else(|| existing.body.clone());
+    // Force a rewrite when legacy `sprint:` is still on disk so managed-key merge drops it.
+    let disk_has_legacy_sprint = crate::parse_front_matter_mapping(&existing.raw)
+        .map(|m| {
+            m.keys().any(|k| {
+                k.as_str()
+                    .map(|s| s.eq_ignore_ascii_case("sprint"))
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false);
 
-    let is_noop = incoming_title
-        == existing
-            .title
-            .clone()
-            .unwrap_or_default()
-            .trim()
-            .to_string()
+    let is_noop = !disk_has_legacy_sprint
+        && incoming_title
+            == existing
+                .title
+                .clone()
+                .unwrap_or_default()
+                .trim()
+                .to_string()
         && incoming_priority
             == existing
                 .priority
@@ -7317,7 +7318,6 @@ pub async fn update_ticket(
             incoming_assigned_to.as_deref(),
             existing.assigned_to.as_deref(),
         )
-        && incoming_sprint == existing.sprint
         && incoming_release == existing.release
         && incoming_parent == existing.parent
         && incoming_params == existing_params
@@ -7347,7 +7347,6 @@ pub async fn update_ticket(
     updated.priority = Some(incoming_priority.clone());
     updated.ticket_type = Some(incoming_type.clone());
     updated.assigned_to = incoming_assigned_to.clone();
-    updated.sprint = incoming_sprint.clone();
     updated.release = incoming_release.clone();
     updated.parent = incoming_parent.clone();
     updated.params = incoming_params.clone();
@@ -7384,7 +7383,6 @@ pub async fn update_ticket(
                 updated_by: Some(git_name),
                 assigned_to: incoming_assigned_to,
                 reporter: updated.reporter.clone(),
-                sprint: incoming_sprint,
                 release: incoming_release,
                 parent: incoming_parent,
                 params: incoming_params,

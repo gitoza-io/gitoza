@@ -9,6 +9,7 @@ pub mod publish;
 pub mod rebase;
 pub mod recover;
 pub mod store;
+pub mod ticket_comments;
 pub mod types;
 
 #[cfg(test)]
@@ -25,6 +26,10 @@ pub use publish::SyncEngine;
 pub use rebase::{
     abort_rebase_impl, apply_rename_resolution, continue_rebase_until_done, is_rebase_in_progress,
     is_safe_repo_relative_path, read_conflicts, RebaseContinueResult,
+};
+pub use ticket_comments::{
+    auto_merge_ticket_comment_conflicts, is_run_cases_md_path, is_top_level_comment_md_path,
+    read_conflicts_after_auto_merge, AutoMergeResult,
 };
 pub use recover::{check_and_recover, recover_after_push_failed, push_fail_reason};
 pub use store::{PushFailedStore, WorkflowStore};

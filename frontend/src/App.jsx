@@ -3368,6 +3368,7 @@ function App() {
               activeRepoSlug={activeRepoSlug}
               storageSyncConfigured={storageSyncConfigured}
               projectSyncConfig={projectSyncConfig}
+              onOpenStorageSyncSettings={openStorageSyncSettings}
               sidebarFooter={workspaceFooter}
               sidebarTitleRight={sidebarSyncAndStatus}
             />
