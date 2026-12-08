@@ -703,4 +703,57 @@ mod tests {
             "should not leave conflict markers: {merged}"
         );
     }
+
+    #[tokio::test]
+    async fn identical_comments_title_conflict_stays_for_ui() {
+        let ticket = ".gitoza/tasks/tickets/demo/T-2.md";
+        let shared_comments = "comments:\n- author: A\n  timestamp: 2024-01-01T00:00:00Z\n  text: same\n";
+        let base_doc = format!("---\ntitle: Demo\nstatus: open\n{shared_comments}---\n\nBody\n");
+        let tmp = tempfile::tempdir().unwrap();
+        let (work, bare) = setup_with_files(tmp.path(), &[(ticket, &base_doc)]);
+
+        let other = tmp.path().join("other");
+        clone_other(&bare, &other);
+
+        let remote_doc = format!("---\ntitle: Remote\nstatus: open\n{shared_comments}---\n\nBody\n");
+        fs::write(other.join(ticket), &remote_doc).unwrap();
+        git(&other, &["add", "."]);
+        git(&other, &["commit", "-m", "remote title"]);
+        git(&other, &["push", "origin", "gitoza"]);
+
+        let local_doc = format!("---\ntitle: Local\nstatus: open\n{shared_comments}---\n\nBody\n");
+        fs::write(work.join(ticket), &local_doc).unwrap();
+
+        let workflow = MemoryWorkflowStore::default();
+        let push_failed = MemoryPushFailedStore::default();
+        let engine = engine(&work, &workflow, &push_failed);
+
+        let (files, _) = expect_conflict(
+            engine
+                .publish("sync: title only")
+                .await
+                .expect("publish"),
+        );
+        assert!(
+            files.iter().any(|f| f.contains("T-2.md")),
+            "expected ticket still conflicted, files={files:?}"
+        );
+        assert!(is_rebase_in_progress(&work).await.unwrap());
+
+        let merge_stats = crate::ticket_comments::auto_merge_ticket_comment_conflicts(&work)
+            .await
+            .expect("auto_merge");
+        assert_eq!(merge_stats.fully_resolved, 0);
+        assert_eq!(merge_stats.partially_normalized, 0);
+        assert!(
+            merge_stats.skipped_identical >= 1,
+            "expected skip when comments identical, got {merge_stats:?}"
+        );
+
+        let unmerged = git(&work, &["ls-files", "-u"]);
+        assert!(
+            unmerged.contains("T-2.md"),
+            "ticket should remain unmerged for UI, ls-files -u={unmerged}"
+        );
+    }
 }

@@ -28,10 +28,37 @@ pub struct AutoMergeResult {
     pub fully_resolved: usize,
     /// Ticket paths rewritten with merged comments but still conflicted.
     pub partially_normalized: usize,
+    /// Ticket paths skipped because base/yours/shared comments already match.
+    pub skipped_identical: usize,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum TicketCommentMerge {
+    Resolved,
+    Partial,
+    SkippedIdentical,
 }
 
 fn comment_key(c: &Comment) -> (String, String, String) {
     (c.author.clone(), c.timestamp.clone(), c.text.clone())
+}
+
+fn comments_fingerprint(comments: &[Comment]) -> BTreeSet<(String, String, String)> {
+    comments.iter().map(comment_key).collect()
+}
+
+/// Order-independent equality of comment identity sets.
+pub fn comments_sets_equal(a: &[Comment], b: &[Comment]) -> bool {
+    comments_fingerprint(a) == comments_fingerprint(b)
+}
+
+/// True when base, yours, and shared all carry the same comment set.
+pub fn comments_three_way_identical(
+    base: &[Comment],
+    yours: &[Comment],
+    shared: &[Comment],
+) -> bool {
+    comments_sets_equal(base, yours) && comments_sets_equal(base, shared)
 }
 
 /// True for managed ticket markdown paths.
@@ -245,17 +272,18 @@ pub async fn merge_file_normalized(
     Ok((merged, code))
 }
 
-/// Try comment-normalize + merge-file for one ticket path. Returns:
-/// - `Ok(true)` fully resolved and staged
-/// - `Ok(false)` written with markers / left unmerged
-/// - `Err` skip (parse failure etc.) — leave path untouched
+/// Try comment-normalize + merge-file for one ticket path.
+/// - `Resolved` — fully staged
+/// - `Partial` — written with markers, still unmerged
+/// - `SkippedIdentical` — comments already match; leave Git conflict alone
+/// - `Err` — parse/merge failure; leave path untouched
 async fn try_merge_one_ticket(
     repo_path: &Path,
     path: &str,
     base: &str,
     shared: &str,
     yours: &str,
-) -> Result<bool> {
+) -> Result<TicketCommentMerge> {
     let base_comments = parse_comments_from_fm_yaml(
         split_front_matter(base)
             .map(|(fm, _)| fm)
@@ -271,6 +299,10 @@ async fn try_merge_one_ticket(
             .map(|(fm, _)| fm)
             .unwrap_or(""),
     )?;
+
+    if comments_three_way_identical(&base_comments, &yours_comments, &shared_comments) {
+        return Ok(TicketCommentMerge::SkippedIdentical);
+    }
 
     let merged_comments =
         merge_comments_three_way(&base_comments, &yours_comments, &shared_comments);
@@ -294,9 +326,9 @@ async fn try_merge_one_ticket(
         if !add.success {
             return Err(anyhow!("git add failed for {path}: {}", add.output));
         }
-        Ok(true)
+        Ok(TicketCommentMerge::Resolved)
     } else {
-        Ok(false)
+        Ok(TicketCommentMerge::Partial)
     }
 }
 
@@ -337,8 +369,9 @@ pub async fn auto_merge_ticket_comment_conflicts(repo_path: &Path) -> Result<Aut
         };
 
         match try_merge_one_ticket(repo_path, &path, &base, &shared, &yours).await {
-            Ok(true) => result.fully_resolved += 1,
-            Ok(false) => result.partially_normalized += 1,
+            Ok(TicketCommentMerge::Resolved) => result.fully_resolved += 1,
+            Ok(TicketCommentMerge::Partial) => result.partially_normalized += 1,
+            Ok(TicketCommentMerge::SkippedIdentical) => result.skipped_identical += 1,
             Err(_) => {
                 // Leave Git's original conflict markers; UI can still resolve.
             }
@@ -358,11 +391,6 @@ pub async fn read_conflicts_after_auto_merge(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
-
-    fn comments_fingerprint(comments: &[Comment]) -> BTreeMap<(String, String, String), ()> {
-        comments.iter().map(|c| (comment_key(c), ())).collect()
-    }
 
     fn c(author: &str, ts: &str, text: &str) -> Comment {
         Comment {
@@ -378,6 +406,26 @@ mod tests {
         assert!(!is_ticket_md_path(".gitoza/test/cases/a.md"));
         assert!(!is_ticket_md_path(".gitoza/tasks/tickets/../x.md"));
         assert!(!is_ticket_md_path("/abs.md"));
+    }
+
+    #[test]
+    fn comments_three_way_identical_order_independent() {
+        let a = vec![
+            c("A", "2024-01-01T00:00:00Z", "x"),
+            c("B", "2024-01-02T00:00:00Z", "y"),
+        ];
+        let b = vec![
+            c("B", "2024-01-02T00:00:00Z", "y"),
+            c("A", "2024-01-01T00:00:00Z", "x"),
+        ];
+        let empty: Vec<Comment> = vec![];
+        assert!(comments_three_way_identical(&a, &b, &a));
+        assert!(comments_three_way_identical(&empty, &empty, &empty));
+        assert!(!comments_three_way_identical(
+            &a,
+            &a,
+            &[c("A", "2024-01-01T00:00:00Z", "x")]
+        ));
     }
 
     #[test]
@@ -451,8 +499,8 @@ mod tests {
         let cb = parse_comments_from_fm_yaml(split_front_matter(&nb).unwrap().0).unwrap();
         let co = parse_comments_from_fm_yaml(split_front_matter(&no).unwrap().0).unwrap();
         let ct = parse_comments_from_fm_yaml(split_front_matter(&nt).unwrap().0).unwrap();
-        assert_eq!(comments_fingerprint(&cb), comments_fingerprint(&co));
-        assert_eq!(comments_fingerprint(&co), comments_fingerprint(&ct));
+        assert!(comments_sets_equal(&cb, &co));
+        assert!(comments_sets_equal(&co, &ct));
         // Comment YAML region should match after normalize (same serializer + same list).
         let strip_comments = |doc: &str| {
             let (fm, _) = split_front_matter(doc).unwrap();
