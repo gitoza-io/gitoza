@@ -1684,6 +1684,7 @@ pub(crate) fn normalize_params_for_storage(
     out
 }
 
+/// Emit params in sorted key order (`BTreeMap` iteration).
 pub(crate) fn params_to_yaml_value(params: &BTreeMap<String, String>) -> serde_yaml::Value {
     let mut m = serde_yaml::Mapping::new();
     for (k, v) in params {
@@ -2027,11 +2028,13 @@ pub(crate) fn tags_json_for_run_case_db(tags: &[String]) -> String {
 }
 
 /// Keys the app owns in case/ticket/wiki/release front matter.
-/// Unknown keys (e.g. AI-only) are preserved on merge; managed keys absent from
-/// `desired` are dropped (e.g. omit `automated` when false).
+/// Order is the **canonical emit order** on every write.
+/// Unknown keys (e.g. AI-only) are preserved after managed keys; managed keys absent
+/// from `desired` are dropped (e.g. omit `automated` when false).
 const MANAGED_FRONT_MATTER_KEYS: &[&str] = &[
     "title",
     "tags",
+    "type",
     "status",
     "priority",
     "approve_status",
@@ -2040,10 +2043,6 @@ const MANAGED_FRONT_MATTER_KEYS: &[&str] = &[
     "requirement_ids",
     "requirement_id",
     "assigned_to",
-    "automated",
-    "params",
-    "comments",
-    "type",
     "reporter",
     "sprint",
     "release",
@@ -2052,6 +2051,9 @@ const MANAGED_FRONT_MATTER_KEYS: &[&str] = &[
     "release_id",
     "name",
     "project",
+    "automated",
+    "params",
+    "comments",
     "updated_at",
     "updated_by",
     "archived_at",
@@ -2081,50 +2083,82 @@ pub(crate) fn parse_front_matter_mapping(raw: &str) -> Option<serde_yaml::Mappin
     }
 }
 
-/// Merge `desired` into on-disk Mapping: preserve key order/casing, keep unknown keys,
-/// drop managed keys missing from desired, append new desired keys.
-pub(crate) fn merge_front_matter_preserving_order(
+/// Merge `desired` into on-disk Mapping using canonical managed-key order.
+/// Unknown keys keep their relative order after all managed keys.
+/// Managed keys absent from desired are dropped.
+pub(crate) fn merge_front_matter_canonical_order(
     existing: serde_yaml::Mapping,
     desired: &IndexMap<String, serde_yaml::Value>,
 ) -> serde_yaml::Mapping {
-    let desired_lower: HashMap<String, &serde_yaml::Value> = desired
+    let desired_lower: HashMap<String, (&String, &serde_yaml::Value)> = desired
         .iter()
-        .map(|(k, v)| (k.to_lowercase(), v))
+        .map(|(k, v)| (k.to_lowercase(), (k, v)))
         .collect();
-    let mut seen_desired: HashSet<String> = HashSet::new();
-    let mut out = serde_yaml::Mapping::new();
 
+    let mut unknown_from_existing: Vec<(serde_yaml::Value, serde_yaml::Value)> = Vec::new();
     for (k, v) in existing {
         let key_str = match &k {
             serde_yaml::Value::String(s) => s.clone(),
+            _ => {
+                unknown_from_existing.push((k, v));
+                continue;
+            }
+        };
+        if is_managed_front_matter_key(&key_str) {
+            continue;
+        }
+        unknown_from_existing.push((k, v));
+    }
+
+    let mut out = serde_yaml::Mapping::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    for canon in MANAGED_FRONT_MATTER_KEYS {
+        let lower = (*canon).to_string();
+        if let Some((spell, v)) = desired_lower.get(&lower) {
+            out.insert(
+                serde_yaml::Value::String((*spell).clone()),
+                (*v).clone(),
+            );
+            seen.insert(lower);
+        }
+    }
+
+    for (k, v) in desired {
+        let lower = k.to_lowercase();
+        if seen.contains(&lower) {
+            continue;
+        }
+        if is_managed_front_matter_key(k) {
+            out.insert(serde_yaml::Value::String(k.clone()), v.clone());
+            seen.insert(lower);
+        }
+    }
+
+    for (k, v) in unknown_from_existing {
+        let lower = match &k {
+            serde_yaml::Value::String(s) => s.to_lowercase(),
             _ => {
                 out.insert(k, v);
                 continue;
             }
         };
-        let lower = key_str.to_lowercase();
-        if let Some(new_v) = desired_lower.get(&lower) {
-            out.insert(k, (*new_v).clone());
-            seen_desired.insert(lower);
-        } else if is_managed_front_matter_key(&key_str) {
-            // Drop managed key not present in desired (e.g. automated=false).
-            continue;
+        if let Some((_, dv)) = desired_lower.get(&lower) {
+            out.insert(k, (*dv).clone());
+            seen.insert(lower);
         } else {
-            // Keep unknown / AI-only keys in place.
             out.insert(k, v);
         }
     }
 
     for (k, v) in desired {
         let lower = k.to_lowercase();
-        if seen_desired.contains(&lower) {
+        if seen.contains(&lower) || is_managed_front_matter_key(k) {
             continue;
         }
-        out.insert(
-            serde_yaml::Value::String(k.clone()),
-            v.clone(),
-        );
+        out.insert(serde_yaml::Value::String(k.clone()), v.clone());
     }
+
     out
 }
 
@@ -2147,16 +2181,14 @@ pub(crate) fn write_full_yaml_from_mapping(
     Ok(())
 }
 
-/// Write front matter from IndexMap insertion order (creates / fallback rebuilds).
+/// Write front matter in canonical managed-key order (creates / fallback rebuilds).
 pub(crate) fn write_full_yaml(
     path: &Path,
     front_matter: &IndexMap<String, serde_yaml::Value>,
     body: &str,
 ) -> Result<()> {
-    let mut mapping = serde_yaml::Mapping::new();
-    for (k, v) in front_matter {
-        mapping.insert(serde_yaml::Value::String(k.clone()), v.clone());
-    }
+    let mapping =
+        merge_front_matter_canonical_order(serde_yaml::Mapping::new(), front_matter);
     write_full_yaml_from_mapping(path, &mapping, body)
 }
 
@@ -2200,7 +2232,7 @@ pub(crate) fn write_yaml_update_preserving_order(
         }
     }
     if let Some(existing) = parse_front_matter_mapping(existing_raw) {
-        let merged = merge_front_matter_preserving_order(existing, desired);
+        let merged = merge_front_matter_canonical_order(existing, desired);
         return write_full_yaml_from_mapping(path, &merged, body);
     }
     write_full_yaml(path, desired, body)
@@ -2283,7 +2315,9 @@ fn reconcile_yaml_value_prefer_disk(
     }
 }
 
-/// Compare desired FM to on-disk Mapping for managed keys (unknown keys ignored).
+/// Compare desired FM to on-disk Mapping by key/value (order ignored).
+/// Used to allow body-only rewrites when values match even if disk key order
+/// is not yet canonical.
 pub(crate) fn front_matter_matches_desired(
     existing_raw: &str,
     desired: &IndexMap<String, serde_yaml::Value>,
@@ -2291,14 +2325,25 @@ pub(crate) fn front_matter_matches_desired(
     let Some(existing) = parse_front_matter_mapping(existing_raw) else {
         return false;
     };
-    let merged = merge_front_matter_preserving_order(existing.clone(), desired);
-    // Equal if merge did not change any key/value vs existing (including drops/appends).
+    let merged = merge_front_matter_canonical_order(existing.clone(), desired);
     if merged.len() != existing.len() {
         return false;
     }
+    let mut existing_by_lower: HashMap<String, &serde_yaml::Value> = HashMap::new();
+    for (k, v) in &existing {
+        let lower = match k {
+            serde_yaml::Value::String(s) => s.to_lowercase(),
+            _ => continue,
+        };
+        existing_by_lower.insert(lower, v);
+    }
     for (k, v) in &merged {
-        match existing.get(k) {
-            Some(ev) if ev == v => {}
+        let lower = match k {
+            serde_yaml::Value::String(s) => s.to_lowercase(),
+            _ => return false,
+        };
+        match existing_by_lower.get(&lower) {
+            Some(ev) if *ev == v => {}
             _ => return false,
         }
     }
@@ -7917,27 +7962,43 @@ mod tests {
     }
 
     #[test]
-    fn write_full_yaml_preserves_indexmap_insertion_order() {
+    fn write_full_yaml_emits_canonical_managed_key_order() {
         let dir = temp_dir("yaml_title_order");
         let file = dir.join("case.md");
+        // Insert out of canonical order (approve_status before title in IndexMap).
         let mut fm = IndexMap::new();
+        fm.insert(
+            "approve_status".to_string(),
+            serde_yaml::Value::String("draft".to_string()),
+        );
+        fm.insert(
+            "assigned_to".to_string(),
+            serde_yaml::Value::String("alice".to_string()),
+        );
         fm.insert(
             "title".to_string(),
             serde_yaml::Value::String("My Title".to_string()),
         );
         fm.insert(
-            "approve_status".to_string(),
-            serde_yaml::Value::String("draft".to_string()),
+            "status".to_string(),
+            serde_yaml::Value::String("active".to_string()),
         );
         write_full_yaml(&file, &fm, "body").unwrap();
         let raw = fs::read_to_string(&file).unwrap();
         let after_sep = raw.strip_prefix("---\n").expect("expected --- header");
-        let first_line = after_sep.lines().next().expect("front matter line");
-        assert_eq!(first_line.trim(), "title: My Title");
+        let keys: Vec<&str> = after_sep
+            .lines()
+            .take_while(|l| *l != "---")
+            .filter_map(|l| l.split(':').next())
+            .collect();
+        assert_eq!(
+            keys,
+            vec!["title", "status", "approve_status", "assigned_to"]
+        );
     }
 
     #[test]
-    fn update_preserves_on_disk_front_matter_key_order_and_unknown_keys() {
+    fn update_emits_canonical_order_and_keeps_unknown_keys_last() {
         let dir = temp_dir("yaml_preserve_order");
         let file = dir.join("case.md");
         let ai_raw = "---\ntags:\n- a\nai_only: keep-me\ntitle: Hello\nstatus: active\n---\n\nBody one\n";
@@ -7956,23 +8017,39 @@ mod tests {
             "status".to_string(),
             serde_yaml::Value::String("deprecated".to_string()),
         );
+        desired.insert(
+            "assigned_to".to_string(),
+            serde_yaml::Value::String("bob".to_string()),
+        );
         write_yaml_from_existing_raw(&file, ai_raw, &desired, "Body one").unwrap();
 
         let raw = fs::read_to_string(&file).unwrap();
-        let after_sep = raw.strip_prefix("---\n").unwrap();
-        let lines: Vec<&str> = after_sep
-            .lines()
-            .take_while(|l| *l != "---")
-            .collect();
-        assert!(lines[0].starts_with("tags:"));
         assert!(raw.contains("ai_only: keep-me"));
         assert!(raw.contains("status: deprecated"));
-        // title stays after tags/ai_only in original relative order
-        let tags_pos = raw.find("tags:").unwrap();
-        let ai_pos = raw.find("ai_only:").unwrap();
         let title_pos = raw.find("title:").unwrap();
+        let tags_pos = raw.find("tags:").unwrap();
         let status_pos = raw.find("status:").unwrap();
-        assert!(tags_pos < ai_pos && ai_pos < title_pos && title_pos < status_pos);
+        let assigned_pos = raw.find("assigned_to:").unwrap();
+        let ai_pos = raw.find("ai_only:").unwrap();
+        assert!(title_pos < tags_pos);
+        assert!(tags_pos < status_pos);
+        assert!(status_pos < assigned_pos);
+        assert!(assigned_pos < ai_pos);
+    }
+
+    #[test]
+    fn params_to_yaml_value_emits_sorted_keys() {
+        let mut params = BTreeMap::new();
+        params.insert("zebra".to_string(), "1".to_string());
+        params.insert("alpha".to_string(), "2".to_string());
+        params.insert("middle".to_string(), "3".to_string());
+        let v = params_to_yaml_value(&params);
+        let m = v.as_mapping().unwrap();
+        let keys: Vec<&str> = m
+            .keys()
+            .filter_map(|k| k.as_str())
+            .collect();
+        assert_eq!(keys, vec!["alpha", "middle", "zebra"]);
     }
 
     #[test]

@@ -227,6 +227,113 @@ fn comments_to_yaml_value(comments: &[Comment]) -> serde_yaml::Value {
     )
 }
 
+/// Must match rust-backend `MANAGED_FRONT_MATTER_KEYS` emit order (comments placement).
+const MANAGED_FM_KEY_ORDER: &[&str] = &[
+    "title",
+    "tags",
+    "type",
+    "status",
+    "priority",
+    "approve_status",
+    "approved_by",
+    "approved_at",
+    "requirement_ids",
+    "requirement_id",
+    "assigned_to",
+    "reporter",
+    "sprint",
+    "release",
+    "parent",
+    "ticket_id",
+    "release_id",
+    "name",
+    "project",
+    "automated",
+    "params",
+    "comments",
+    "updated_at",
+    "updated_by",
+    "archived_at",
+    "archived_reason",
+];
+
+fn managed_key_index(name: &str) -> Option<usize> {
+    MANAGED_FM_KEY_ORDER
+        .iter()
+        .position(|k| k.eq_ignore_ascii_case(name))
+}
+
+/// Set or remove `comments` without reshuffling other keys.
+/// Existing key: update in place. Missing: insert at canonical position.
+fn set_top_level_comments(map: &mut serde_yaml::Mapping, comments: &[Comment]) {
+    let key = yaml_str_key("comments");
+    if comments.is_empty() {
+        map.remove(&key);
+        return;
+    }
+    let val = comments_to_yaml_value(comments);
+    if let Some(slot) = map.get_mut(&key) {
+        // Avoid Mapping::insert — LinkedHashMap moves overwritten keys to the end.
+        *slot = val;
+        return;
+    }
+    insert_key_at_canonical_position(map, "comments", val);
+}
+
+fn insert_key_at_canonical_position(
+    map: &mut serde_yaml::Mapping,
+    name: &str,
+    val: serde_yaml::Value,
+) {
+    let name_idx = managed_key_index(name).unwrap_or(usize::MAX);
+    let entries: Vec<(serde_yaml::Value, serde_yaml::Value)> =
+        map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let mut insert_at = entries.len();
+    for (i, (k, _)) in entries.iter().enumerate() {
+        let Some(ks) = k.as_str() else {
+            continue;
+        };
+        match managed_key_index(ks) {
+            Some(idx) if idx > name_idx => {
+                insert_at = i;
+                break;
+            }
+            Some(_) => {}
+            None => {
+                insert_at = i;
+                break;
+            }
+        }
+    }
+    let mut rebuilt = serde_yaml::Mapping::new();
+    for (i, (k, v)) in entries.into_iter().enumerate() {
+        if i == insert_at {
+            rebuilt.insert(yaml_str_key(name), val.clone());
+        }
+        rebuilt.insert(k, v);
+    }
+    if insert_at == rebuilt.len() {
+        // append (insert_at pointed past last entry)
+        rebuilt.insert(yaml_str_key(name), val);
+    }
+    *map = rebuilt;
+}
+
+/// Nested case row: update comments in place, or append if missing.
+fn set_case_row_comments(map: &mut serde_yaml::Mapping, comments: &[Comment]) {
+    let key = yaml_str_key("comments");
+    if comments.is_empty() {
+        map.remove(&key);
+        return;
+    }
+    let val = comments_to_yaml_value(comments);
+    if let Some(slot) = map.get_mut(&key) {
+        *slot = val;
+    } else {
+        map.insert(key, val);
+    }
+}
+
 /// Parse FM mapping, replace top-level comments, emit full document with original body.
 pub fn normalize_ticket_with_comments(content: &str, comments: &[Comment]) -> Result<String> {
     let (fm_yaml, body) =
@@ -239,11 +346,7 @@ pub fn normalize_ticket_with_comments(content: &str, comments: &[Comment]) -> Re
     let map = value
         .as_mapping_mut()
         .ok_or_else(|| anyhow!("frontmatter is not a mapping"))?;
-    if comments.is_empty() {
-        map.remove(&yaml_str_key("comments"));
-    } else {
-        map.insert(yaml_str_key("comments"), comments_to_yaml_value(comments));
-    }
+    set_top_level_comments(map, comments);
     emit_frontmatter_doc(&value, body)
 }
 
@@ -315,11 +418,7 @@ fn apply_merged_case_comments(
             continue;
         };
         let comments = merged_by_path.get(&fp).cloned().unwrap_or_default();
-        if comments.is_empty() {
-            m.remove(&yaml_str_key("comments"));
-        } else {
-            m.insert(yaml_str_key("comments"), comments_to_yaml_value(&comments));
-        }
+        set_case_row_comments(m, &comments);
     }
 }
 
@@ -791,6 +890,51 @@ mod tests {
         };
         assert_eq!(strip_comments(&nb), strip_comments(&no));
         assert_eq!(strip_comments(&no), strip_comments(&nt));
+    }
+
+    #[test]
+    fn normalize_preserves_non_comment_key_order() {
+        // Deliberately non-canonical / non-alphabetical managed order.
+        let doc = "---\nstatus: open\ntitle: T\npriority: high\nai_only: x\n---\n\nBody\n";
+        let out = normalize_ticket_with_comments(
+            doc,
+            &[c("A", "2024-01-01T00:00:00Z", "hi")],
+        )
+        .unwrap();
+        let (fm, _) = split_front_matter(&out).unwrap();
+        let keys: Vec<&str> = fm
+            .lines()
+            .filter_map(|l| {
+                if l.starts_with(' ') || l.starts_with('-') {
+                    return None;
+                }
+                l.split(':').next()
+            })
+            .collect();
+        assert_eq!(
+            keys,
+            vec!["status", "title", "priority", "comments", "ai_only"]
+        );
+
+        // Updating an existing comments key must not move it.
+        let with_comments = "---\nstatus: open\ncomments:\n- author: A\n  timestamp: t\n  text: old\ntitle: T\n---\n\nBody\n";
+        let out2 = normalize_ticket_with_comments(
+            with_comments,
+            &[c("B", "2024-01-02T00:00:00Z", "new")],
+        )
+        .unwrap();
+        let (fm2, _) = split_front_matter(&out2).unwrap();
+        let keys2: Vec<&str> = fm2
+            .lines()
+            .filter_map(|l| {
+                if l.starts_with(' ') || l.starts_with('-') {
+                    return None;
+                }
+                l.split(':').next()
+            })
+            .collect();
+        assert_eq!(keys2, vec!["status", "comments", "title"]);
+        assert!(fm2.contains("text: new"));
     }
 
     #[tokio::test]
