@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { getJunitCaseDetail } from "../services/api";
 import { getInvokeErrorMessage } from "../utils/invokeError";
+import { useDetailFind } from "../hooks/useDetailFind";
+import DetailFindBar from "./DetailFindBar";
 import DetailPanel from "./DetailPanel";
 import { CaseResultIcon } from "./CaseResultButtons";
 
@@ -131,6 +133,7 @@ function JunitFileReportPanel({
   repoSlug = null,
 }) {
   const subtitlePath = displayPath || filePath;
+  const findRootRef = useRef(null);
   const [filter, setFilter] = useState("all");
   const [expandedKeys, setExpandedKeys] = useState({});
   const [detailByKey, setDetailByKey] = useState({});
@@ -155,6 +158,14 @@ function JunitFileReportPanel({
       }))
       .filter((suite) => suite.cases.length > 0 || filter === "all");
   }, [summary, filter]);
+
+  const findContentKey = useMemo(
+    () =>
+      `${Object.keys(expandedKeys).filter((k) => expandedKeys[k]).sort().join(",")}|${Object.keys(detailByKey).sort().join(",")}|${filter}`,
+    [expandedKeys, detailByKey, filter],
+  );
+
+  const find = useDetailFind(findRootRef, true, summaryPathKey, findContentKey);
 
   const loadCaseDetail = useCallback(
     async (key, suiteName, c) => {
@@ -216,106 +227,121 @@ function JunitFileReportPanel({
         ) : null
       }
     >
-      <div className="space-y-5 p-2">
-        <StatsBlock stats={summary?.stats} />
+      <div ref={findRootRef} className="flex min-h-0 flex-1 flex-col">
+        {find.open ? (
+          <DetailFindBar
+            query={find.query}
+            onQueryChange={find.onQueryChange}
+            matchIndex={find.matchIndex}
+            matchCount={find.matchCount}
+            onNext={find.goNext}
+            onPrev={find.goPrev}
+            onClose={find.close}
+            inputRef={find.inputRef}
+            onInputKeyDown={find.onInputKeyDown}
+          />
+        ) : null}
+        <div className="space-y-5 p-2">
+          <StatsBlock stats={summary?.stats} />
 
-        <div className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => {
-            const active = filter === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFilter(f.id)}
-                className={
-                  active
-                    ? "rounded-ui bg-slate-800 px-2.5 py-1 text-xs font-medium text-white dark:bg-slate-200 dark:text-slate-900"
-                    : "rounded-ui border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-list-hover dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
-                }
-              >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
+          <div className="flex flex-wrap gap-1.5">
+            {FILTERS.map((f) => {
+              const active = filter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFilter(f.id)}
+                  className={
+                    active
+                      ? "rounded-ui bg-slate-800 px-2.5 py-1 text-xs font-medium text-white dark:bg-slate-200 dark:text-slate-900"
+                      : "rounded-ui border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-list-hover dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+                  }
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
 
-        {suites.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {filter === "all"
-              ? "No test cases in this file."
-              : `No ${filter} cases in this file.`}
-          </p>
-        ) : (
-          suites.map((suite) => (
-            <section key={suite.name} className="space-y-1">
-              <div className="flex items-baseline justify-between gap-2 px-1">
-                <h3 className="min-w-0 truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
-                  {suite.name}
-                </h3>
-                <span className="shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                  {suite.stats?.failed || suite.stats?.error
-                    ? `${(suite.stats.failed ?? 0) + (suite.stats.error ?? 0)} failed / ${suite.case_count}`
-                    : `${suite.case_count} tests`}
-                </span>
-              </div>
-              <ul className="divide-y divide-slate-100 rounded-ui border border-slate-100 dark:divide-slate-800 dark:border-slate-800">
-                {suite.cases.map((c) => {
-                  const key = caseKey(suite.name, c);
-                  const open = Boolean(expandedKeys[key]);
-                  const iconResult =
-                    (c.result || "").toLowerCase() === "error" ? "failed" : c.result;
-                  return (
-                    <li key={key} className={open ? "bg-slate-50/80 dark:bg-slate-900/40" : ""}>
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        onClick={() => toggleCase(suite.name, c)}
-                        className="flex w-full items-start gap-1.5 px-1.5 py-2 text-left transition hover:bg-list-hover dark:hover:bg-slate-800/60"
-                      >
-                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-slate-400">
-                          {open ? (
-                            <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-                          ) : (
-                            <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-                          )}
-                        </span>
-                        <span className="mt-0.5 shrink-0">
-                          <CaseResultIcon result={iconResult} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm text-slate-800 dark:text-slate-100">
-                            {c.name}
+          {suites.length === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {filter === "all"
+                ? "No test cases in this file."
+                : `No ${filter} cases in this file.`}
+            </p>
+          ) : (
+            suites.map((suite) => (
+              <section key={suite.name} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2 px-1">
+                  <h3 className="min-w-0 truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    {suite.name}
+                  </h3>
+                  <span className="shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                    {suite.stats?.failed || suite.stats?.error
+                      ? `${(suite.stats.failed ?? 0) + (suite.stats.error ?? 0)} failed / ${suite.case_count}`
+                      : `${suite.case_count} tests`}
+                  </span>
+                </div>
+                <ul className="divide-y divide-slate-100 rounded-ui border border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+                  {suite.cases.map((c) => {
+                    const key = caseKey(suite.name, c);
+                    const open = Boolean(expandedKeys[key]);
+                    const iconResult =
+                      (c.result || "").toLowerCase() === "error" ? "failed" : c.result;
+                    return (
+                      <li key={key} className={open ? "bg-slate-50/80 dark:bg-slate-900/40" : ""}>
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          onClick={() => toggleCase(suite.name, c)}
+                          className="flex w-full items-start gap-1.5 px-1.5 py-2 text-left transition hover:bg-list-hover dark:hover:bg-slate-800/60"
+                        >
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-slate-400">
+                            {open ? (
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                            )}
                           </span>
-                          {c.classname ? (
-                            <span className="block truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                              {c.classname}
+                          <span className="mt-0.5 shrink-0">
+                            <CaseResultIcon result={iconResult} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm text-slate-800 dark:text-slate-100">
+                              {c.name}
                             </span>
-                          ) : null}
-                          {!open && c.failure_message ? (
-                            <span className="mt-0.5 line-clamp-1 block text-xs text-red-600 dark:text-red-400">
-                              {c.failure_message}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span className="mt-0.5 shrink-0 tabular-nums text-xs text-slate-500 dark:text-slate-400">
-                          {formatDuration(c.duration_sec)}
-                        </span>
-                      </button>
-                      {open ? (
-                        <CaseExpandedBody
-                          caseRow={c}
-                          detail={detailByKey[key]}
-                          loading={Boolean(loadingKeys[key])}
-                          error={errorByKey[key] || null}
-                        />
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))
-        )}
+                            {c.classname ? (
+                              <span className="block truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                {c.classname}
+                              </span>
+                            ) : null}
+                            {!open && c.failure_message ? (
+                              <span className="mt-0.5 line-clamp-1 block text-xs text-red-600 dark:text-red-400">
+                                {c.failure_message}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="mt-0.5 shrink-0 tabular-nums text-xs text-slate-500 dark:text-slate-400">
+                            {formatDuration(c.duration_sec)}
+                          </span>
+                        </button>
+                        {open ? (
+                          <CaseExpandedBody
+                            caseRow={c}
+                            detail={detailByKey[key]}
+                            loading={Boolean(loadingKeys[key])}
+                            error={errorByKey[key] || null}
+                          />
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))
+          )}
+        </div>
       </div>
     </DetailPanel>
   );

@@ -373,3 +373,22 @@ body {
 .main-content-scroll::-webkit-scrollbar-thumb:hover {
   background-color: rgb(var(--color-scrollbar-hover));
 }
+
+/* In-panel find (Ctrl/Cmd+F) */
+.gitoza-find-mark {
+  background-color: rgb(254 240 138 / 0.95);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.gitoza-find-mark-active {
+  background-color: rgb(251 146 60 / 0.95);
+  outline: 1px solid rgb(234 88 12);
+}
+.dark .gitoza-find-mark {
+  background-color: rgb(161 98 7 / 0.55);
+}
+.dark .gitoza-find-mark-active {
+  background-color: rgb(194 65 12 / 0.75);
+  outline-color: rgb(251 146 60);
+}
