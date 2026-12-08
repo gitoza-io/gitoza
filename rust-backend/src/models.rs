@@ -1606,7 +1606,6 @@ pub struct YamlTicketListItem {
     pub updated_by: Option<String>,
     pub assigned_to: Option<String>,
     pub reporter: Option<String>,
-    pub sprint: Option<String>,
     pub release: Option<String>,
     pub parent: Option<String>,
 }
@@ -1638,7 +1637,6 @@ pub struct YamlTicketDetail {
     pub updated_by: Option<String>,
     pub assigned_to: Option<String>,
     pub reporter: Option<String>,
-    pub sprint: Option<String>,
     pub release: Option<String>,
     pub parent: Option<String>,
     #[serde(default)]
@@ -1659,8 +1657,6 @@ pub struct YamlTicketFilters {
     pub tags: Vec<String>,
     #[serde(default)]
     pub assigned_to: Vec<String>,
-    #[serde(default)]
-    pub sprints: Vec<String>,
     #[serde(default)]
     pub releases: Vec<String>,
     #[serde(default)]
@@ -1689,8 +1685,6 @@ pub struct CreateTicketRequest {
     pub assigned_to: String,
     #[serde(default)]
     pub reporter: String,
-    #[serde(default)]
-    pub sprint: String,
     #[serde(default)]
     pub release: String,
     #[serde(default)]

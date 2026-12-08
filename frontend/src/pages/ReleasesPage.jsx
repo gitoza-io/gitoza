@@ -1079,7 +1079,6 @@ function ReleasesPage({
           priority: draft.priority ?? ticketDetail?.priority,
           tags: draft.tags ?? ticketDetail?.tags,
           assigned_to: draft.assigned_to ?? ticketDetail?.assigned_to,
-          sprint: draft.sprint ?? ticketDetail?.sprint,
           release: newReleaseId,
           parent: draft.parent ?? ticketDetail?.parent,
         });
@@ -1127,8 +1126,6 @@ function ReleasesPage({
             draft.assigned_to !== undefined
               ? (draft.assigned_to || "").trim() || null
               : prev.assigned_to,
-          sprint:
-            draft.sprint !== undefined ? (draft.sprint || "").trim() || null : prev.sprint,
           release:
             draft.release !== undefined ? (draft.release || "").trim() || null : prev.release,
           parent:

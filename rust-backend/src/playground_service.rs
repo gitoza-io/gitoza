@@ -60,7 +60,6 @@ status: open
 priority: medium
 tags:
   - demo
-sprint: playground
 ---
 
 # Welcome ticket
@@ -81,7 +80,6 @@ priority: high
 tags:
   - auth
   - demo
-sprint: playground
 ---
 
 # Fix sample login redirect

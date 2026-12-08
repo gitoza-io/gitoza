@@ -37,8 +37,6 @@ export function chipsToTicketQueryParams(chips) {
       case "assigned_to":
         params.assigned_to = value;
         break;
-      case "sprint":
-        params.sprint = value;
         break;
       case "release":
         params.release = value;

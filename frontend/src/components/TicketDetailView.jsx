@@ -123,9 +123,6 @@ function TicketDetailView({
           {ticket.assigned_to ? (
             <MetadataFieldRead label="Assigned to" value={ticket.assigned_to} />
           ) : null}
-          {ticket.sprint ? (
-            <MetadataFieldRead label="Sprint" value={ticket.sprint} />
-          ) : null}
           {ticket.release ? (
             <ReleaseChip
               releaseId={ticket.release}

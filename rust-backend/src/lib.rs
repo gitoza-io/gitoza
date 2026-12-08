@@ -2044,6 +2044,7 @@ const MANAGED_FRONT_MATTER_KEYS: &[&str] = &[
     "requirement_id",
     "assigned_to",
     "reporter",
+    // Deprecated ticket field: kept so merge drops `sprint:` on write (not emitted).
     "sprint",
     "release",
     "parent",
@@ -12573,7 +12574,6 @@ VALUES (?1, ?2, ?3, 'C1', '', '2020-01-01T00:00:00Z', 'Case A')
                     updated_by: Some("Tester".to_string()),
                     assigned_to: None,
                     reporter: None,
-                    sprint: None,
                     release: None,
                     parent: None,
                     params: BTreeMap::new(),

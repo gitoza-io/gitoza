@@ -58,7 +58,6 @@ const normalizeTicketDraft = (d) => ({
     .filter(Boolean)
     .join(","),
   assigned_to: (d.assignedTo || "").trim(),
-  sprint: (d.sprint || "").trim(),
   release: (d.release || "").trim(),
   parent: (d.parent || "").trim(),
   body: (d.body || "").trim(),
@@ -104,7 +103,6 @@ function TicketEditorPanel({
   const [priority, setPriority] = useState("medium");
   const [tagsStr, setTagsStr] = useState("");
   const [assignedTo, setAssignedTo] = useState("");
-  const [sprint, setSprint] = useState("");
   const [release, setRelease] = useState("");
   const [parent, setParent] = useState("");
   const [params, setParams] = useState({});
@@ -152,7 +150,6 @@ function TicketEditorPanel({
     setPriority((ticketDetail.priority ?? "medium").toLowerCase());
     setTagsStr(Array.isArray(ticketDetail.tags) ? ticketDetail.tags.join(", ") : "");
     setAssignedTo(ticketDetail.assigned_to ?? "");
-    setSprint(ticketDetail.sprint ?? "");
     setRelease(ticketDetail.release ?? "");
     setParent(ticketDetail.parent ?? "");
     setParams(ticketDetail.params ?? {});
@@ -237,7 +234,6 @@ function TicketEditorPanel({
       priority,
       tagsStr,
       assignedTo,
-      sprint,
       release,
       parent,
       body,
@@ -250,7 +246,6 @@ function TicketEditorPanel({
       priority,
       tagsStr,
       assignedTo,
-      sprint,
       release,
       parent,
       body,
@@ -268,7 +263,6 @@ function TicketEditorPanel({
       priority: (ticketDetail?.priority ?? "medium").toLowerCase(),
       tagsStr: Array.isArray(ticketDetail?.tags) ? ticketDetail.tags.join(", ") : "",
       assignedTo: ticketDetail?.assigned_to ?? "",
-      sprint: ticketDetail?.sprint ?? "",
       release: ticketDetail?.release ?? "",
       parent: ticketDetail?.parent ?? "",
       body: ticketDetail?.body ?? "",
@@ -318,7 +312,6 @@ function TicketEditorPanel({
           priority: d.priority,
           tags,
           assigned_to: (d.assignedTo || "").trim(),
-          sprint: (d.sprint || "").trim(),
           release: (d.release || "").trim(),
           parent: (d.parent || "").trim(),
           body: (d.body || "").trim(),
@@ -622,7 +615,6 @@ function TicketEditorPanel({
                 status: d.status,
                 priority: d.priority,
                 assigned_to: d.assignedTo,
-                sprint: d.sprint,
                 release: d.release,
                 parent: d.parent,
                 tagsStr: d.tagsStr,
@@ -692,15 +684,6 @@ function TicketEditorPanel({
           onChange={setAssignedTo}
           suggestions={allUsernames ?? []}
           placeholder="—"
-        />
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Sprint">
-        <input
-          type="text"
-          value={sprint}
-          onChange={(e) => setSprint(e.target.value)}
-          placeholder="—"
-          className={METADATA_EDIT_INPUT_CLS}
         />
       </MetadataFieldEdit>
       <MetadataFieldEdit label="Release" className="min-w-[9rem]">

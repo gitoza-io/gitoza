@@ -202,15 +202,6 @@ export const TICKET_SEARCH_KEYS = [
   },
   ASSIGNED_TO_SEARCH_KEY,
   {
-    key: "sprint",
-    label: "Sprint",
-    type: "enum",
-    placeholder: "Select sprint…",
-    multi: false,
-    apiParam: "sprint",
-    filterKey: "sprints",
-  },
-  {
     key: "release",
     label: "Release",
     type: "enum",
