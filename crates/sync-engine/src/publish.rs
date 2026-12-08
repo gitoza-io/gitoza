@@ -756,4 +756,145 @@ mod tests {
             "ticket should remain unmerged for UI, ls-files -u={unmerged}"
         );
     }
+
+    #[tokio::test]
+    async fn concurrent_case_comment_adds_auto_merge() {
+        let case_path = ".gitoza/test/cases/demo/C-1.md";
+        let base_doc = "---\ntitle: Case\nstatus: active\n---\n\nSteps\n";
+        let tmp = tempfile::tempdir().unwrap();
+        let (work, bare) = setup_with_files(tmp.path(), &[(case_path, base_doc)]);
+
+        let other = tmp.path().join("other");
+        clone_other(&bare, &other);
+
+        let remote_doc = "---\ntitle: Case\nstatus: active\ncomments:\n- author: Other\n  timestamp: 2024-01-01T12:00:00Z\n  text: case remote\n---\n\nSteps\n";
+        fs::write(other.join(case_path), remote_doc).unwrap();
+        git(&other, &["add", "."]);
+        git(&other, &["commit", "-m", "remote case comment"]);
+        git(&other, &["push", "origin", "gitoza"]);
+
+        let local_doc = "---\ntitle: Case\nstatus: active\ncomments:\n- author: Tester\n  timestamp: 2024-01-02T00:00:00Z\n  text: case local\n---\n\nSteps\n";
+        fs::write(work.join(case_path), local_doc).unwrap();
+
+        let workflow = MemoryWorkflowStore::default();
+        let push_failed = MemoryPushFailedStore::default();
+        let engine = engine(&work, &workflow, &push_failed);
+
+        expect_published(
+            engine
+                .publish("sync: case comment")
+                .await
+                .expect("publish should auto-merge case comments"),
+        );
+        let merged = git(&work, &["show", &format!("origin/gitoza:{case_path}")]);
+        assert!(merged.contains("case remote"), "{merged}");
+        assert!(merged.contains("case local"), "{merged}");
+    }
+
+    #[tokio::test]
+    async fn identical_case_comments_title_conflict_stays_for_ui() {
+        let case_path = ".gitoza/test/cases/demo/C-2.md";
+        let shared_comments =
+            "comments:\n- author: A\n  timestamp: 2024-01-01T00:00:00Z\n  text: same\n";
+        let base_doc = format!("---\ntitle: Case\nstatus: active\n{shared_comments}---\n\nSteps\n");
+        let tmp = tempfile::tempdir().unwrap();
+        let (work, bare) = setup_with_files(tmp.path(), &[(case_path, &base_doc)]);
+
+        let other = tmp.path().join("other");
+        clone_other(&bare, &other);
+
+        let remote_doc =
+            format!("---\ntitle: RemoteCase\nstatus: active\n{shared_comments}---\n\nSteps\n");
+        fs::write(other.join(case_path), &remote_doc).unwrap();
+        git(&other, &["add", "."]);
+        git(&other, &["commit", "-m", "remote case title"]);
+        git(&other, &["push", "origin", "gitoza"]);
+
+        let local_doc =
+            format!("---\ntitle: LocalCase\nstatus: active\n{shared_comments}---\n\nSteps\n");
+        fs::write(work.join(case_path), &local_doc).unwrap();
+
+        let workflow = MemoryWorkflowStore::default();
+        let push_failed = MemoryPushFailedStore::default();
+        let engine = engine(&work, &workflow, &push_failed);
+
+        let (files, _) = expect_conflict(engine.publish("sync: case title").await.expect("publish"));
+        assert!(
+            files.iter().any(|f| f.contains("C-2.md")),
+            "files={files:?}"
+        );
+        let merge_stats = crate::ticket_comments::auto_merge_ticket_comment_conflicts(&work)
+            .await
+            .expect("auto_merge");
+        assert_eq!(merge_stats.fully_resolved, 0);
+        assert!(merge_stats.skipped_identical >= 1, "{merge_stats:?}");
+    }
+
+    #[tokio::test]
+    async fn concurrent_run_head_comment_adds_auto_merge() {
+        let head = ".gitoza/test/runs/R-ABC/head.md";
+        let base_doc = "---\nrun_id: R-ABC\ntitle: Run\n---\n";
+        let tmp = tempfile::tempdir().unwrap();
+        let (work, bare) = setup_with_files(tmp.path(), &[(head, base_doc)]);
+
+        let other = tmp.path().join("other");
+        clone_other(&bare, &other);
+
+        let remote_doc = "---\nrun_id: R-ABC\ntitle: Run\ncomments:\n- author: Other\n  timestamp: 2024-01-01T12:00:00Z\n  text: head remote\n---\n";
+        fs::write(other.join(head), remote_doc).unwrap();
+        git(&other, &["add", "."]);
+        git(&other, &["commit", "-m", "remote head comment"]);
+        git(&other, &["push", "origin", "gitoza"]);
+
+        let local_doc = "---\nrun_id: R-ABC\ntitle: Run\ncomments:\n- author: Tester\n  timestamp: 2024-01-02T00:00:00Z\n  text: head local\n---\n";
+        fs::write(work.join(head), local_doc).unwrap();
+
+        let workflow = MemoryWorkflowStore::default();
+        let push_failed = MemoryPushFailedStore::default();
+        let engine = engine(&work, &workflow, &push_failed);
+
+        expect_published(
+            engine
+                .publish("sync: head comment")
+                .await
+                .expect("publish should auto-merge head comments"),
+        );
+        let merged = git(&work, &["show", &format!("origin/gitoza:{head}")]);
+        assert!(merged.contains("head remote"), "{merged}");
+        assert!(merged.contains("head local"), "{merged}");
+    }
+
+    #[tokio::test]
+    async fn concurrent_run_cases_md_nested_comment_adds_auto_merge() {
+        let cases_md = ".gitoza/test/runs/R-ABC/cases.md";
+        let base_doc = "---\nrun_id: R-ABC\ncases:\n- file_path: a.md\n  case_id: C1\n---\n";
+        let tmp = tempfile::tempdir().unwrap();
+        let (work, bare) = setup_with_files(tmp.path(), &[(cases_md, base_doc)]);
+
+        let other = tmp.path().join("other");
+        clone_other(&bare, &other);
+
+        let remote_doc = "---\nrun_id: R-ABC\ncases:\n- file_path: a.md\n  case_id: C1\n  comments:\n  - author: Other\n    timestamp: 2024-01-01T12:00:00Z\n    text: nested remote\n---\n";
+        fs::write(other.join(cases_md), remote_doc).unwrap();
+        git(&other, &["add", "."]);
+        git(&other, &["commit", "-m", "remote nested comment"]);
+        git(&other, &["push", "origin", "gitoza"]);
+
+        let local_doc = "---\nrun_id: R-ABC\ncases:\n- file_path: a.md\n  case_id: C1\n  comments:\n  - author: Tester\n    timestamp: 2024-01-02T00:00:00Z\n    text: nested local\n---\n";
+        fs::write(work.join(cases_md), local_doc).unwrap();
+
+        let workflow = MemoryWorkflowStore::default();
+        let push_failed = MemoryPushFailedStore::default();
+        let engine = engine(&work, &workflow, &push_failed);
+
+        expect_published(
+            engine
+                .publish("sync: nested case comment")
+                .await
+                .expect("publish should auto-merge nested case comments"),
+        );
+        let merged = git(&work, &["show", &format!("origin/gitoza:{cases_md}")]);
+        assert!(merged.contains("nested remote"), "{merged}");
+        assert!(merged.contains("nested local"), "{merged}");
+    }
 }

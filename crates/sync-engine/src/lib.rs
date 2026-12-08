@@ -28,7 +28,8 @@ pub use rebase::{
     is_safe_repo_relative_path, read_conflicts, RebaseContinueResult,
 };
 pub use ticket_comments::{
-    auto_merge_ticket_comment_conflicts, read_conflicts_after_auto_merge, AutoMergeResult,
+    auto_merge_ticket_comment_conflicts, is_run_cases_md_path, is_top_level_comment_md_path,
+    read_conflicts_after_auto_merge, AutoMergeResult,
 };
 pub use recover::{check_and_recover, recover_after_push_failed, push_fail_reason};
 pub use store::{PushFailedStore, WorkflowStore};
