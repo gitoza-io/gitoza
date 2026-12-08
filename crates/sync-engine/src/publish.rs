@@ -12,9 +12,8 @@ use crate::rebase::{
 };
 use crate::recover::{check_and_recover, push_fail_reason, recover_after_push_failed};
 use crate::store::{PushFailedStore, WorkflowStore};
-use crate::types::{
-    ConflictResolution, PublishError, PublishOutcome, WorkflowStep,
-};
+use crate::ticket_comments::auto_merge_ticket_comment_conflicts;
+use crate::types::{ConflictResolution, PublishError, PublishOutcome, WorkflowStep};
 
 /// Background / quick-sync fetch budget (matches Gitoza clone `ls-remote` style).
 pub const GIT_NETWORK_TIMEOUT_SECS: u64 = 90;
@@ -67,6 +66,45 @@ impl SyncEngine<'_> {
             .await
     }
 
+    /// After rebase conflicts: try ticket comment auto-merge; continue rebase if cleared.
+    async fn outcome_after_rebase_conflicts(
+        &self,
+        pre_rebase_sha: String,
+        message: &str,
+    ) -> Result<PublishOutcome, PublishError> {
+        let _ = auto_merge_ticket_comment_conflicts(self.repo_path).await;
+        let (files, contents) = read_conflicts(self.repo_path).await.unwrap_or_default();
+        if files.is_empty() {
+            return self.finish_rebase_after_auto_merge(pre_rebase_sha).await;
+        }
+        Ok(PublishOutcome::Conflict {
+            files,
+            contents,
+            message: message.to_string(),
+        })
+    }
+
+    async fn finish_rebase_after_auto_merge(
+        &self,
+        pre_rebase_sha: String,
+    ) -> Result<PublishOutcome, PublishError> {
+        match continue_rebase_until_done(self.repo_path).await {
+            Ok(RebaseContinueResult::Completed) => self.push_after_rebase(pre_rebase_sha).await,
+            Ok(RebaseContinueResult::MoreConflicts(files, contents)) => {
+                Ok(PublishOutcome::Conflict {
+                    files,
+                    contents,
+                    message: "Someone else updated the same items. Choose which version to keep."
+                        .to_string(),
+                })
+            }
+            Ok(RebaseContinueResult::Failed(msg)) => Ok(PublishOutcome::Failed {
+                message: msg.chars().take(500).collect(),
+            }),
+            Err(e) => Err(PublishError::Internal(format!("{e:#}"))),
+        }
+    }
+
     async fn publish_locked<F, Fut>(
         &self,
         build_message: F,
@@ -83,13 +121,17 @@ impl SyncEngine<'_> {
             .await
             .unwrap_or(false)
         {
-            let (files, contents) = read_conflicts(self.repo_path).await.unwrap_or_default();
-            return Ok(PublishOutcome::Conflict {
-                files,
-                contents,
-                message: "Confirm is paused because some changes still need your review."
-                    .to_string(),
-            });
+            let pre_rebase_sha = git_stdout(self.repo_path, &["rev-parse", "ORIG_HEAD"])
+                .await
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            return self
+                .outcome_after_rebase_conflicts(
+                    pre_rebase_sha,
+                    "Confirm is paused because some changes still need your review.",
+                )
+                .await;
         }
 
         // Best-effort fetch (same as Gitoza: ignore fetch errors and continue).
@@ -154,14 +196,12 @@ impl SyncEngine<'_> {
             Ok(r) if r.success => {}
             Ok(r) => {
                 if r.output.to_lowercase().contains("conflict") {
-                    let (files, contents) =
-                        read_conflicts(self.repo_path).await.unwrap_or_default();
-                    return Ok(PublishOutcome::Conflict {
-                        files,
-                        contents,
-                        message: "Someone else updated the same items. Choose which version to keep."
-                            .to_string(),
-                    });
+                    return self
+                        .outcome_after_rebase_conflicts(
+                            pre_rebase_sha,
+                            "Someone else updated the same items. Choose which version to keep.",
+                        )
+                        .await;
                 }
                 let _ = git_run(self.repo_path, &["rebase", "--abort"]).await;
                 let _ = self.workflow.clear();
@@ -614,6 +654,53 @@ mod tests {
         assert!(
             !ls.lines().any(|l| l == "notes.md"),
             "origin should not keep notes.md, ls={ls}"
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_ticket_comment_adds_auto_merge() {
+        let ticket = ".gitoza/tasks/tickets/demo/T-1.md";
+        let base_doc = "---\ntitle: Demo\nstatus: open\n---\n\nBody\n";
+        let tmp = tempfile::tempdir().unwrap();
+        let (work, bare) = setup_with_files(tmp.path(), &[(ticket, base_doc)]);
+
+        let other = tmp.path().join("other");
+        clone_other(&bare, &other);
+
+        let remote_doc = "---\ntitle: Demo\nstatus: open\ncomments:\n- author: Other\n  timestamp: 2024-01-01T12:00:00Z\n  text: from remote\n---\n\nBody\n";
+        fs::write(other.join(ticket), remote_doc).unwrap();
+        git(&other, &["add", "."]);
+        git(&other, &["commit", "-m", "remote comment"]);
+        git(&other, &["push", "origin", "gitoza"]);
+
+        let local_doc = "---\ntitle: Demo\nstatus: open\ncomments:\n- author: Tester\n  timestamp: 2024-01-02T00:00:00Z\n  text: from local\n---\n\nBody\n";
+        fs::write(work.join(ticket), local_doc).unwrap();
+
+        let workflow = MemoryWorkflowStore::default();
+        let push_failed = MemoryPushFailedStore::default();
+        let engine = engine(&work, &workflow, &push_failed);
+
+        expect_published(
+            engine
+                .publish("sync: ticket comment")
+                .await
+                .expect("publish should auto-merge comments"),
+        );
+        assert!(workflow.get_step().unwrap().is_none());
+        assert!(!is_rebase_in_progress(&work).await.unwrap());
+
+        let merged = git(&work, &["show", &format!("origin/gitoza:{ticket}")]);
+        assert!(
+            merged.contains("from remote"),
+            "missing remote comment: {merged}"
+        );
+        assert!(
+            merged.contains("from local"),
+            "missing local comment: {merged}"
+        );
+        assert!(
+            !merged.contains("<<<<<<<"),
+            "should not leave conflict markers: {merged}"
         );
     }
 }

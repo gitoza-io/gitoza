@@ -70,6 +70,19 @@ function CommentStream({
   const showPostForm = canPost;
   const showEmpty = comments.length === 0 && !showPostForm;
 
+  // Sort for display; keep original index so delete still targets the on-disk array.
+  const sortedComments = comments
+    .map((c, index) => ({ c, index }))
+    .sort((a, b) => {
+      const ta = a.c?.timestamp ?? "";
+      const tb = b.c?.timestamp ?? "";
+      if (ta !== tb) return ta < tb ? -1 : 1;
+      const aa = a.c?.author ?? "";
+      const ab = b.c?.author ?? "";
+      if (aa !== ab) return aa < ab ? -1 : 1;
+      return a.index - b.index;
+    });
+
   if (showEmpty) return null;
 
   return (
@@ -77,14 +90,14 @@ function CommentStream({
       <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
         Comments
       </h3>
-      {comments.length > 0 ? (
+      {sortedComments.length > 0 ? (
         <ul className="mb-3 space-y-2">
-          {comments.map((c, i) => {
+          {sortedComments.map(({ c, index }) => {
             const mine = commentAuthorMatches(c.author, currentAuthor);
             const showDelete = canDelete && mine;
             return (
               <li
-                key={`${c.timestamp}-${i}`}
+                key={`${c.timestamp}-${index}`}
                 className="min-w-0 rounded-md border border-slate-100 bg-slate-50/80 px-2.5 py-2 text-sm dark:border-slate-700/80 dark:bg-slate-800/50"
               >
                 <div className="mb-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -96,7 +109,7 @@ function CommentStream({
                     <Tooltip label="Delete comment" placement="top">
                       <button
                         type="button"
-                        onClick={() => handleDelete(i)}
+                        onClick={() => handleDelete(index)}
                         disabled={deletingIndex != null || posting}
                         className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-red-600 disabled:opacity-50 dark:hover:bg-slate-700 dark:hover:text-red-400"
                         aria-label="Delete comment"
