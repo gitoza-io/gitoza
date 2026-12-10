@@ -67,7 +67,7 @@ const PAGE_SIZE = 5000;
 
 /** Compact sort trigger for opened project header. */
 const PROJECT_HEADER_SORT_BTN =
-  "flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-ink dark:hover:bg-slate-800 dark:hover:text-slate-200";
+  "flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-600 hover:bg-slate-100 hover:text-ink dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100";
 
 /** Map ticket list rows to the shape CaseTree / buildCaseTree expect. */
 function ticketsAsCaseRows(tickets) {
