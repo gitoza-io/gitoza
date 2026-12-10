@@ -14,7 +14,8 @@ export const DEFAULT_TICKET_SORT_MODE = "recent";
 
 /**
  * Map UI sort mode to list_tickets sort_by / sort_dir.
- * Assignee mode uses assigned_to ASC; backend compounds status as secondary.
+ * Assignee mode uses assigned_to ASC; backend compounds secondary status by
+ * attention order (open → blocked → in_progress → in_testing → done → cancelled), not A–Z.
  * @param {string | null | undefined} mode
  * @returns {{ sort_by: string, sort_dir: string }}
  */
