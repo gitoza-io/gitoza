@@ -10,6 +10,7 @@ import ReleaseSummaryPanel from "../components/ReleaseSummaryPanel";
 import TicketEditorPanel from "../components/TicketEditorPanel";
 import TicketProjectOverviewPanel from "../components/TicketProjectOverviewPanel";
 import ReleaseNavigatorTree from "../components/ReleaseNavigatorTree";
+import SortDropdown from "../components/SortDropdown";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import SearchToggleButton from "../components/SearchToggleButton";
 import ReleaseTicketStatusPills from "../components/ReleaseTicketStatusPills";
@@ -40,6 +41,13 @@ import {
   shouldClearLifecycleFilterForRelease,
 } from "../utils/releaseLifecycleQuickFilter";
 import {
+  DEFAULT_TICKET_SORT_MODE,
+  TICKET_SORT_OPTIONS,
+  ticketSortParams,
+  ticketSortRequiresResortOnStatusChange,
+} from "../utils/ticketSort";
+import { updateTicketStatusFromListItem } from "../utils/updateTicketStatusFromListItem";
+import {
   createRelease,
   createTicket,
   deleteTicketComment,
@@ -57,6 +65,10 @@ import { subscribeRefresh } from "../services/wsRefresh";
 import { mergeListPreserveOrder } from "../utils/mergeListPreserveOrder";
 import { registerReleasesCacheReset } from "../utils/releasesCacheRegistry";
 import { flushAllAutoSavesBeforeSync } from "../utils/autoSaveFlushRegistry";
+
+/** Compact sort trigger for focused release header (matches pin control size). */
+const RELEASE_HEADER_SORT_BTN =
+  "flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-600 hover:bg-slate-100 hover:text-ink dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100";
 
 /** Ticket filters for in-release search (release already scoped by open focus). */
 const RELEASE_TICKET_SEARCH_KEYS = ticketSearchKeys().filter((k) => k.key !== "release");
@@ -88,6 +100,7 @@ function ReleasesPage({
   const [openedProjectName, setOpenedProjectName] = useState(null);
   /** Synthetic directory_path for Finder-style open-release focus (second layer). */
   const [openedReleasePath, setOpenedReleasePath] = useState(null);
+  const [ticketSortMode, setTicketSortMode] = useState(DEFAULT_TICKET_SORT_MODE);
 
   const [selectedReleasePath, setSelectedReleasePath] = useState(null);
   const [releaseDetail, setReleaseDetail] = useState(null);
@@ -210,6 +223,24 @@ function ReleasesPage({
   const openedReleaseId = useMemo(
     () => (openedReleasePath ? parseReleaseTreePath(openedReleasePath)?.releaseId ?? null : null),
     [openedReleasePath],
+  );
+
+  const ticketListSort = useMemo(() => ticketSortParams(ticketSortMode), [ticketSortMode]);
+  const ticketListSortRef = useRef(ticketListSort);
+  ticketListSortRef.current = ticketListSort;
+
+  const releaseTicketQueryExtras = useCallback(
+    (chips = searchChips) => ({
+      ...chipsToTicketQueryParams(chips),
+      ...ticketListSortRef.current,
+    }),
+    [searchChips],
+  );
+
+  const ensureReleaseTicketsSorted = useCallback(
+    (releaseId, projectName) =>
+      ensureReleaseTickets(releaseId, projectName, ticketListSortRef.current),
+    [ensureReleaseTickets],
   );
 
   const [statusCounts, setStatusCounts] = useState({});
@@ -383,7 +414,10 @@ function ReleasesPage({
             await reloadReleaseTickets(
               parsed.releaseId,
               parsed.projectName,
-              chipsToTicketQueryParams(chips),
+              {
+                ...chipsToTicketQueryParams(chips),
+                ...ticketListSortRef.current,
+              },
             );
           }
         }
@@ -452,7 +486,7 @@ function ReleasesPage({
     void reloadReleaseTickets(
       openedReleaseId,
       projectName,
-      chipsToTicketQueryParams(searchChips),
+      releaseTicketQueryExtras(searchChips),
     );
   }, [
     activeRepoSlug,
@@ -461,6 +495,8 @@ function ReleasesPage({
     searchOpen,
     searchChips,
     reloadReleaseTickets,
+    releaseTicketQueryExtras,
+    ticketListSort,
   ]);
 
   useEffect(() => {
@@ -531,9 +567,7 @@ function ReleasesPage({
           loadProjectReleases(parsed.projectName);
         }
       } else if (parsed.isRelease && parsed.releaseId) {
-        if (getReleaseTickets(parsed.releaseId) == null) {
-          void ensureReleaseTickets(parsed.releaseId, parsed.projectName);
-        }
+        void ensureReleaseTicketsSorted(parsed.releaseId, parsed.projectName);
       }
     }
   }, [
@@ -541,8 +575,8 @@ function ReleasesPage({
     expanded,
     releasesByProject,
     loadProjectReleases,
-    ensureReleaseTickets,
-    getReleaseTickets,
+    ensureReleaseTicketsSorted,
+    ticketListSort,
   ]);
 
   const loadReleaseDetail = useCallback(
@@ -620,10 +654,10 @@ function ReleasesPage({
       }
       if (parsed.isRelease && parsed.releaseId) {
         selectReleaseById(parsed.releaseId);
-        void ensureReleaseTickets(parsed.releaseId, parsed.projectName);
+        void ensureReleaseTicketsSorted(parsed.releaseId, parsed.projectName);
       }
     },
-    [browseSelectPath, selectReleaseById, loadProjectReleases, ensureReleaseTickets],
+    [browseSelectPath, selectReleaseById, loadProjectReleases, ensureReleaseTicketsSorted],
   );
 
   const handleSelectTicket = useCallback(
@@ -671,10 +705,10 @@ function ReleasesPage({
       if (parsed?.isProjectRoot) {
         loadProjectReleases(parsed.projectName);
       } else if (parsed?.isRelease && parsed.releaseId) {
-        void ensureReleaseTickets(parsed.releaseId, parsed.projectName);
+        void ensureReleaseTicketsSorted(parsed.releaseId, parsed.projectName);
       }
     },
-    [expanded, loadProjectReleases, ensureReleaseTickets, handleToggleExpand],
+    [expanded, loadProjectReleases, ensureReleaseTicketsSorted, handleToggleExpand],
   );
 
   const handleCancelCreateRelease = useCallback(() => {
@@ -872,7 +906,9 @@ function ReleasesPage({
           activeRepoSlug,
         );
 
-        await reloadReleaseTickets(releaseId, project, {});
+        await reloadReleaseTickets(releaseId, project, {
+          ...ticketListSortRef.current,
+        });
 
         if (res?.file_path) {
           await handleSelectTicket({ file_path: res.file_path, release: releaseId });
@@ -1000,7 +1036,9 @@ function ReleasesPage({
     if (openedReleaseId) {
       const projectName =
         openedProjectName || parseReleaseId(openedReleaseId)?.project || null;
-      void reloadReleaseTickets(openedReleaseId, projectName, {});
+      void reloadReleaseTickets(openedReleaseId, projectName, {
+        ...ticketListSortRef.current,
+      });
     }
   }, [openedReleaseId, openedProjectName, reloadReleaseTickets]);
 
@@ -1068,7 +1106,7 @@ function ReleasesPage({
           await reloadProjectReleases(parsed.project, {
             status: lifecycleStatusRef.current || undefined,
           });
-          await ensureReleaseTickets(id, parsed.project);
+          await ensureReleaseTicketsSorted(id, parsed.project);
         }
       }
       if (cacheAction.patch && oldReleaseId) {
@@ -1098,8 +1136,80 @@ function ReleasesPage({
       invalidateProject,
       patchTicketInCache,
       reloadProjectReleases,
-      ensureReleaseTickets,
+      ensureReleaseTicketsSorted,
       reloadReleases,
+      refreshStatusCounts,
+      onAfterRepoWrite,
+    ],
+  );
+
+  const handleTicketSortChange = useCallback(
+    (mode) => {
+      setTicketSortMode(mode);
+      if (!openedReleaseId) return;
+      const projectName =
+        openedProjectName || parseReleaseId(openedReleaseId)?.project || null;
+      void reloadReleaseTickets(openedReleaseId, projectName, {
+        ...chipsToTicketQueryParams(searchChips),
+        ...ticketSortParams(mode),
+      });
+    },
+    [openedReleaseId, openedProjectName, reloadReleaseTickets, searchChips],
+  );
+
+  const handleTicketStatusChange = useCallback(
+    async (ticket, nextStatus) => {
+      if (!activeRepoSlug || !ticket?.file_path) return;
+      const previousStatus = ticket.status;
+      const releaseId =
+        normalizeReleaseId(ticket.release) ||
+        openedReleaseId ||
+        normalizeReleaseId(releaseDetail?.release_id) ||
+        null;
+
+      if (releaseId) {
+        patchTicketInCache(releaseId, ticket.file_path, { status: nextStatus });
+      }
+      if (selectedTicketPathRef.current === ticket.file_path) {
+        setTicketDetail((prev) =>
+          prev && prev.file_path === ticket.file_path
+            ? { ...prev, status: nextStatus }
+            : prev,
+        );
+      }
+
+      try {
+        await updateTicketStatusFromListItem(ticket, nextStatus, activeRepoSlug);
+        if (ticketSortRequiresResortOnStatusChange(ticketSortMode) && releaseId) {
+          const projectName =
+            openedProjectName || parseReleaseId(releaseId)?.project || null;
+          await reloadReleaseTickets(releaseId, projectName, releaseTicketQueryExtras());
+        }
+        void refreshStatusCounts();
+        onAfterRepoWrite?.();
+      } catch (err) {
+        if (releaseId) {
+          patchTicketInCache(releaseId, ticket.file_path, { status: previousStatus });
+        }
+        if (selectedTicketPathRef.current === ticket.file_path) {
+          setTicketDetail((prev) =>
+            prev && prev.file_path === ticket.file_path
+              ? { ...prev, status: previousStatus }
+              : prev,
+          );
+        }
+        window.alert(err?.message || "Failed to update ticket status");
+      }
+    },
+    [
+      activeRepoSlug,
+      openedReleaseId,
+      openedProjectName,
+      releaseDetail?.release_id,
+      patchTicketInCache,
+      ticketSortMode,
+      reloadReleaseTickets,
+      releaseTicketQueryExtras,
       refreshStatusCounts,
       onAfterRepoWrite,
     ],
@@ -1378,6 +1488,18 @@ function ReleasesPage({
       onOpenRelease={handleOpenRelease}
       onCloseOpenedRelease={handleCloseOpenedRelease}
       onCreateTicketUnderRelease={handleCreateTicketUnderRelease}
+      releaseHeaderActions={
+        <SortDropdown
+          options={TICKET_SORT_OPTIONS}
+          value={ticketSortMode}
+          onChange={handleTicketSortChange}
+          ariaLabel="Sort tickets"
+          title="Sort by"
+          buttonClassName={RELEASE_HEADER_SORT_BTN}
+          iconClassName="h-3.5 w-3.5"
+        />
+      }
+      onTicketStatusChange={handleTicketStatusChange}
     />
   );
 

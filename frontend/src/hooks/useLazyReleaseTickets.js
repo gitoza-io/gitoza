@@ -188,18 +188,29 @@ export function useLazyReleaseTickets(activeRepoSlug) {
   }, []);
 
   const ensureReleaseTickets = useCallback(
-    async (releaseId, projectName) => {
+    async (releaseId, projectName, options = {}) => {
       if (!releaseId || !activeRepoSlug) return;
-      if (ticketsCacheRef.current.has(releaseId)) return;
+      const sortBy =
+        typeof options.sort_by === "string" && options.sort_by.trim()
+          ? options.sort_by.trim()
+          : null;
+      const sortDir =
+        typeof options.sort_dir === "string" && options.sort_dir.trim()
+          ? options.sort_dir.trim()
+          : null;
+      const sortKey = `${sortBy || ""}\0${sortDir || ""}`;
+      const cached = ticketsCacheRef.current.get(releaseId);
+      if (cached && cached.sortKey === sortKey) return;
 
       const existing = releaseInFlightRef.current.get(releaseId);
       if (existing) {
         const epochAtWait = cacheEpochRef.current;
         await existing;
         if (epochAtWait !== cacheEpochRef.current) {
-          return ensureReleaseTickets(releaseId, projectName);
+          return ensureReleaseTickets(releaseId, projectName, options);
         }
-        return;
+        const after = ticketsCacheRef.current.get(releaseId);
+        if (after && after.sortKey === sortKey) return;
       }
 
       const epoch = cacheEpochRef.current;
@@ -212,6 +223,8 @@ export function useLazyReleaseTickets(activeRepoSlug) {
             offset: 0,
           };
           if (projectName) params.project = projectName;
+          if (sortBy) params.sort_by = sortBy;
+          if (sortDir) params.sort_dir = sortDir;
           const res = await getTickets(activeRepoSlug, params);
           if (epoch !== cacheEpochRef.current) return;
           const items = Array.isArray(res?.items) ? res.items : [];
@@ -223,6 +236,7 @@ export function useLazyReleaseTickets(activeRepoSlug) {
             hasMore: items.length < total,
             loading: false,
             loadingMore: false,
+            sortKey,
           };
           ticketsCacheRef.current.set(releaseId, window);
           setTicketsByReleaseId((prev) => ({ ...prev, [releaseId]: window }));
@@ -235,6 +249,7 @@ export function useLazyReleaseTickets(activeRepoSlug) {
             hasMore: false,
             loading: false,
             loadingMore: false,
+            sortKey,
           };
           ticketsCacheRef.current.set(releaseId, window);
           setTicketsByReleaseId((prev) => ({ ...prev, [releaseId]: window }));
@@ -277,6 +292,11 @@ export function useLazyReleaseTickets(activeRepoSlug) {
           else delete params.project;
           const res = await getTickets(activeRepoSlug, params);
           if (epoch !== cacheEpochRef.current) return;
+          const sortBy =
+            typeof params.sort_by === "string" ? params.sort_by.trim() : "";
+          const sortDir =
+            typeof params.sort_dir === "string" ? params.sort_dir.trim() : "";
+          const sortKey = `${sortBy}\0${sortDir}`;
           const items = Array.isArray(res?.items) ? res.items : [];
           const total = typeof res?.total === "number" ? res.total : items.length;
           const window = {
@@ -286,6 +306,7 @@ export function useLazyReleaseTickets(activeRepoSlug) {
             hasMore: items.length < total,
             loading: false,
             loadingMore: false,
+            sortKey,
           };
           ticketsCacheRef.current.set(releaseId, window);
           setTicketsByReleaseId((prev) => ({ ...prev, [releaseId]: window }));
@@ -298,6 +319,7 @@ export function useLazyReleaseTickets(activeRepoSlug) {
             hasMore: false,
             loading: false,
             loadingMore: false,
+            sortKey: "",
           };
           ticketsCacheRef.current.set(releaseId, window);
           setTicketsByReleaseId((prev) => ({ ...prev, [releaseId]: window }));
@@ -459,6 +481,10 @@ export function useLazyReleaseTickets(activeRepoSlug) {
             offset: 0,
           };
           if (projectName) params.project = projectName;
+          const sortKey = typeof window?.sortKey === "string" ? window.sortKey : "";
+          const [sortBy, sortDir] = sortKey.split("\0");
+          if (sortBy) params.sort_by = sortBy;
+          if (sortDir) params.sort_dir = sortDir;
           const res = await getTickets(activeRepoSlug, params);
           if (epoch !== cacheEpochRef.current) return;
           const items = Array.isArray(res?.items) ? res.items : [];
@@ -472,6 +498,7 @@ export function useLazyReleaseTickets(activeRepoSlug) {
             hasMore: mergedItems.length < total,
             loading: false,
             loadingMore: false,
+            sortKey,
           };
           ticketsCacheRef.current.set(releaseId, nextWindow);
           setTicketsByReleaseId((state) => ({ ...state, [releaseId]: nextWindow }));

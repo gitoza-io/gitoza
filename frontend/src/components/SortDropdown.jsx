@@ -22,7 +22,16 @@ const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
  * Selection indicated by checkmark; optional title row (e.g. "Sort by").
  * Uses ToolbarPopover (Portal) so it is never clipped by sticky rows or sidebar overflow.
  *
- * @param {{ options: { value: string, label: string }[]; value: string; onChange: (value: string) => void; ariaLabel?: string; title?: string; placement?: 'left' | 'right' }} props
+ * @param {{
+ *   options: { value: string, label: string }[];
+ *   value: string;
+ *   onChange: (value: string) => void;
+ *   ariaLabel?: string;
+ *   title?: string;
+ *   placement?: 'left' | 'right';
+ *   buttonClassName?: string;
+ *   iconClassName?: string;
+ * }} props
  */
 function SortDropdown({
   options = [],
@@ -31,22 +40,32 @@ function SortDropdown({
   ariaLabel = "Sort",
   title,
   placement = "right",
+  buttonClassName = TOOLBAR_BTN_BASE,
+  iconClassName = "h-4 w-4",
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef(null);
 
   return (
-    <div className="relative inline-block" ref={triggerRef}>
+    <div
+      className="relative inline-block"
+      ref={triggerRef}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
       <Tooltip label="Sort" placement="bottom">
         <button
           type="button"
-          onClick={() => setOpen((prev) => !prev)}
-          className={TOOLBAR_BTN_BASE}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen((prev) => !prev);
+          }}
+          className={buttonClassName}
           aria-label={ariaLabel}
           aria-haspopup="listbox"
           aria-expanded={open}
         >
-          <ArrowUpDown className="h-4 w-4" />
+          <ArrowUpDown className={iconClassName} />
         </button>
       </Tooltip>
       <ToolbarPopover

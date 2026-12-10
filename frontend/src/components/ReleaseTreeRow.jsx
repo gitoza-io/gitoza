@@ -27,6 +27,8 @@ function ReleaseTreeRow({
   isPinned = false,
   onTogglePin,
   ticketCount = undefined,
+  /** Optional trailing controls before the count badge (e.g. sort on focused release). */
+  headerActions = null,
 }) {
   const displayTicketCount = ticketCount ?? node.ticket_count ?? 0;
   const isRelease = node.is_release === true;
@@ -174,6 +176,15 @@ function ReleaseTreeRow({
                 <Pin className={`h-3 w-3 ${isPinned ? "fill-current" : ""}`} aria-hidden />
               </button>
             </Tooltip>
+          ) : null}
+          {headerActions ? (
+            <span
+              className="flex shrink-0 items-center"
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              {headerActions}
+            </span>
           ) : null}
           {displayTicketCount > 0 ? (
             <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400">
