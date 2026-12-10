@@ -91,6 +91,8 @@ function CaseTree({
   creatingProjectPlaceholder = "Project name…",
   /** Optional render prop for right-side content on each case row (e.g. approve/reject in Review). */
   caseRowRight,
+  /** Optional trailing controls on focused project/folder header (before count). */
+  folderHeaderActions = null,
   pickerMode = false,
   selectedFilePaths,
   onToggleCase,
@@ -735,6 +737,7 @@ function CaseTree({
             contextMenuTargetFolderNode={contextMenu?.node ?? null}
             onSelectCase={onSelectCase}
             caseRowRight={caseRowRight}
+            folderHeaderActions={folderHeaderActions}
             onContextMenu={(e, n) => {
               e.preventDefault();
               e.stopPropagation();
@@ -850,6 +853,8 @@ function TreeNode({
   contextMenuTargetFolderNode = null,
   onSelectCase,
   caseRowRight,
+  /** Optional trailing controls on focused project/folder header (before count). */
+  folderHeaderActions = null,
   onContextMenu,
   onContextMenuCase,
   renamingPath,
@@ -1185,6 +1190,17 @@ function TreeNode({
                       </button>
                     </Tooltip>
                   ) : null}
+                  {showBackControl && folderHeaderActions ? (
+                    <span
+                      className="flex shrink-0 items-center"
+                      onClick={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                    >
+                      {typeof folderHeaderActions === "function"
+                        ? folderHeaderActions(node)
+                        : folderHeaderActions}
+                    </span>
+                  ) : null}
                   <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                     {loadingPrefixes?.has?.(node.directory_path)
                       ? "…"
@@ -1217,6 +1233,7 @@ function TreeNode({
               contextMenuTargetFolderNode={contextMenuTargetFolderNode}
               onSelectCase={onSelectCase}
               caseRowRight={caseRowRight}
+              folderHeaderActions={folderHeaderActions}
               onContextMenu={onContextMenu}
               onContextMenuCase={onContextMenuCase}
               renamingPath={renamingPath}
