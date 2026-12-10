@@ -43,7 +43,7 @@ const ASSIGNEE_CHIP_CLASS =
   "inline-flex h-6 w-[5.25rem] shrink-0 items-center justify-center truncate rounded-ui border px-1.5 text-xs font-medium leading-none";
 
 const STATUS_BTN_CLASS =
-  "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-ui border transition disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-ui border transition duration-150 ease-out hover:scale-105 disabled:pointer-events-none disabled:opacity-50";
 
 /**
  * Trailing ticket row chrome: assignee chip (read-only), then status picker.
@@ -121,7 +121,7 @@ function TicketListRowMeta({
           className={`${STATUS_BTN_CLASS} ${
             open
               ? "border-slate-400 bg-slate-100 dark:border-slate-500 dark:bg-slate-700"
-              : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:border-slate-500 dark:hover:bg-slate-700"
+              : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:hover:border-slate-400 dark:hover:bg-slate-700"
           }`}
         >
           <Icon className={`h-4 w-4 ${visual.iconClass}`} aria-hidden strokeWidth={2} />
