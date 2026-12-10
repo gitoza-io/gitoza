@@ -1,4 +1,8 @@
-/** Canonical ticket workflow statuses (YAML `status` values). */
+/**
+ * Canonical ticket workflow statuses (YAML `status` values).
+ * Menu/display order only. Assignee-sort secondary status order is attention
+ * rank on the backend: open → blocked → in_progress → in_testing → done → cancelled.
+ */
 export const TICKET_STATUS_OPTIONS = [
   { value: "open", label: "Open" },
   { value: "in_progress", label: "In progress" },

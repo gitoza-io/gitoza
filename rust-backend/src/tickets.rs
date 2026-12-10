@@ -1437,6 +1437,20 @@ fn map_ticket_list_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<models::Yaml
     })
 }
 
+/// Standup attention order for ticket status (not alphabetical).
+/// open → blocked → in_progress → in_testing → done → cancelled → other.
+fn ticket_status_attention_rank_sql() -> &'static str {
+    "(CASE LOWER(TRIM(COALESCE(status, ''))) \
+        WHEN 'open' THEN 1 \
+        WHEN 'blocked' THEN 2 \
+        WHEN 'in_progress' THEN 3 \
+        WHEN 'in_testing' THEN 4 \
+        WHEN 'done' THEN 5 \
+        WHEN 'cancelled' THEN 6 \
+        ELSE 7 \
+      END)"
+}
+
 pub(crate) fn query_tickets_db(
     conn: &Connection,
     repo_slug: &str,
@@ -1467,13 +1481,14 @@ pub(crate) fn query_tickets_db(
     // Standup sorts: compound ORDER BY with empty/NULL assignee last.
     let unassigned_last =
         "(CASE WHEN assigned_to IS NULL OR TRIM(assigned_to) = '' THEN 1 ELSE 0 END)";
+    let status_rank = ticket_status_attention_rank_sql();
     let order_sql = if sort_by == "assigned_to" {
         format!(
-            "{unassigned_last} ASC, LOWER(assigned_to) {direction}, status ASC, ticket_id ASC"
+            "{unassigned_last} ASC, LOWER(assigned_to) {direction}, {status_rank} ASC, ticket_id ASC"
         )
     } else if sort_by == "status" {
         format!(
-            "status {direction}, {unassigned_last} ASC, LOWER(assigned_to) ASC, ticket_id ASC"
+            "{status_rank} {direction}, {unassigned_last} ASC, LOWER(assigned_to) ASC, ticket_id ASC"
         )
     } else {
         format!("{sort_by} {direction}")
@@ -2482,8 +2497,8 @@ mod tests {
         .unwrap();
         assert_eq!(total, 4);
         let ids: Vec<&str> = items.iter().map(|t| t.ticket_id.as_str()).collect();
-        // alice (done then open by status ASC) → bob → unassigned last
-        assert_eq!(ids, vec!["DEMO-3", "DEMO-2", "DEMO-4", "DEMO-1"]);
+        // alice (open before done by attention rank) → bob → unassigned last
+        assert_eq!(ids, vec!["DEMO-2", "DEMO-3", "DEMO-4", "DEMO-1"]);
 
         let (items, total) = query_tickets_db(
             &conn,
@@ -2509,8 +2524,8 @@ mod tests {
         .unwrap();
         assert_eq!(total, 4);
         let ids: Vec<&str> = items.iter().map(|t| t.ticket_id.as_str()).collect();
-        // done (alice) then open: alice, bob, unassigned
-        assert_eq!(ids, vec!["DEMO-3", "DEMO-2", "DEMO-4", "DEMO-1"]);
+        // attention rank: opens (alice, bob, unassigned) then done
+        assert_eq!(ids, vec!["DEMO-2", "DEMO-4", "DEMO-1", "DEMO-3"]);
     }
 
     #[test]
