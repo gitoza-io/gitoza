@@ -8,7 +8,6 @@ import {
   OctagonAlert,
   Timer,
 } from "lucide-react";
-import Tooltip from "./Tooltip";
 import ToolbarPopover from "./ToolbarPopover";
 import {
   SORT_DROPDOWN_CONTAINER_CLASS,
@@ -39,12 +38,16 @@ STATUS_VISUAL.cancelled = {
 
 const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
 
-/** Fixed assignee column so status icons align across rows. */
-const ASSIGNEE_COL_CLASS =
-  "inline-block w-20 shrink-0 truncate text-right text-[10px] leading-5";
+/** Fixed assignee chip (display only); taller to match two-line rows, text centered. */
+const ASSIGNEE_CHIP_CLASS =
+  "inline-flex h-6 w-[5.25rem] shrink-0 items-center justify-center truncate rounded-ui border px-1.5 text-xs font-medium leading-none";
+
+const STATUS_BTN_CLASS =
+  "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-ui border transition disabled:pointer-events-none disabled:opacity-50";
 
 /**
- * Trailing ticket row chrome: fixed assignee column, then status picker.
+ * Trailing ticket row chrome: assignee chip (read-only), then status picker.
+ * No hover tooltips / no inline assignee edit — full assignee lives in the detail panel.
  *
  * @param {{
  *   status?: string | null;
@@ -69,7 +72,6 @@ function TicketListRowMeta({
   const statusLabel = formatTicketStatusLabel(statusKey) || "Open";
   const assignee = String(assignedTo ?? "").trim();
   const assigneeShort = formatAssigneeShort(assignee);
-  const assigneeTooltip = assignee || "Unassigned";
   const isUnassigned = !assignee;
   const canChange = typeof onStatusChange === "function" && !disabled && !busy;
 
@@ -88,40 +90,42 @@ function TicketListRowMeta({
   };
 
   return (
-    <div
-      className="flex shrink-0 items-center gap-1"
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-    >
-      <Tooltip label={assigneeTooltip} placement="bottom">
-        <span
-          className={`${ASSIGNEE_COL_CLASS} ${
-            isUnassigned
-              ? "text-slate-400 dark:text-slate-500"
-              : "text-slate-500 dark:text-slate-400"
+    <div className="flex shrink-0 items-center gap-1.5">
+      {/* Assignee is display-only — clicks bubble so the ticket row selects. */}
+      <span
+        className={`${ASSIGNEE_CHIP_CLASS} ${
+          isUnassigned
+            ? "border-slate-200/90 bg-slate-50 text-slate-500 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-400"
+            : "border-slate-200/90 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+        }`}
+      >
+        {assigneeShort}
+      </span>
+      <div
+        className="relative shrink-0"
+        ref={triggerRef}
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          disabled={!canChange}
+          aria-label={`Status: ${statusLabel}`}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!canChange) return;
+            setOpen((prev) => !prev);
+          }}
+          className={`${STATUS_BTN_CLASS} ${
+            open
+              ? "border-slate-400 bg-slate-100 dark:border-slate-500 dark:bg-slate-700"
+              : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:hover:border-slate-500 dark:hover:bg-slate-700"
           }`}
         >
-          {assigneeShort}
-        </span>
-      </Tooltip>
-      <div className="relative shrink-0" ref={triggerRef}>
-        <Tooltip label={statusLabel} placement="bottom">
-          <button
-            type="button"
-            disabled={!canChange}
-            aria-label={`Status: ${statusLabel}`}
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (!canChange) return;
-              setOpen((prev) => !prev);
-            }}
-            className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-500 hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-slate-800"
-          >
-            <Icon className={`h-3.5 w-3.5 ${visual.iconClass}`} aria-hidden strokeWidth={2} />
-          </button>
-        </Tooltip>
+          <Icon className={`h-4 w-4 ${visual.iconClass}`} aria-hidden strokeWidth={2} />
+        </button>
         <ToolbarPopover
           open={open}
           onClose={() => setOpen(false)}

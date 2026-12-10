@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TICKET_SORT_MODE,
+  TICKET_SORT_OPTIONS,
   ticketSortParams,
   ticketSortRequiresResortOnStatusChange,
 } from "./ticketSort";
+
+describe("TICKET_SORT_OPTIONS", () => {
+  it("exposes only recent and assignee", () => {
+    expect(TICKET_SORT_OPTIONS.map((o) => o.value)).toEqual(["recent", "assignee"]);
+    expect(TICKET_SORT_OPTIONS.find((o) => o.value === "assignee")?.label).toBe("Assignee");
+  });
+});
 
 describe("ticketSortParams", () => {
   it("defaults to recently updated", () => {
@@ -21,22 +29,18 @@ describe("ticketSortParams", () => {
     });
   });
 
-  it("maps assignee and status standup modes", () => {
+  it("maps assignee to assigned_to (status is secondary on the backend)", () => {
     expect(ticketSortParams("assignee")).toEqual({
       sort_by: "assigned_to",
-      sort_dir: "asc",
-    });
-    expect(ticketSortParams("status")).toEqual({
-      sort_by: "status",
       sort_dir: "asc",
     });
   });
 });
 
 describe("ticketSortRequiresResortOnStatusChange", () => {
-  it("is true only for assignee/status modes", () => {
+  it("is true only for assignee mode", () => {
     expect(ticketSortRequiresResortOnStatusChange("assignee")).toBe(true);
-    expect(ticketSortRequiresResortOnStatusChange("status")).toBe(true);
+    expect(ticketSortRequiresResortOnStatusChange("status")).toBe(false);
     expect(ticketSortRequiresResortOnStatusChange("recent")).toBe(false);
     expect(ticketSortRequiresResortOnStatusChange(null)).toBe(false);
   });

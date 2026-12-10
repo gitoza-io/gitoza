@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { formatAssigneeShort } from "./formatAssigneeShort";
 
 describe("formatAssigneeShort", () => {
-  it("returns Unassigned for empty values", () => {
-    expect(formatAssigneeShort(null)).toBe("Unassigned");
-    expect(formatAssigneeShort(undefined)).toBe("Unassigned");
-    expect(formatAssigneeShort("")).toBe("Unassigned");
-    expect(formatAssigneeShort("   ")).toBe("Unassigned");
+  it("returns an em dash for empty values", () => {
+    expect(formatAssigneeShort(null)).toBe("—");
+    expect(formatAssigneeShort(undefined)).toBe("—");
+    expect(formatAssigneeShort("")).toBe("—");
+    expect(formatAssigneeShort("   ")).toBe("—");
   });
 
   it("keeps a single token as-is", () => {
