@@ -2,14 +2,14 @@ const FIRST_WORD_MAX = 10;
 
 /**
  * Compact display label for ticket-row assignee column.
- * Empty → "Unassigned". One token → as-is. Two+ → "First L." with long first truncated.
+ * Empty → "—". One token → as-is. Two+ → "First L." with long first truncated.
  *
  * @param {string | null | undefined} name
  * @returns {string}
  */
 export function formatAssigneeShort(name) {
   const raw = String(name ?? "").trim();
-  if (!raw) return "Unassigned";
+  if (!raw) return "—";
 
   const parts = raw.split(/\s+/).filter(Boolean);
   if (parts.length === 1) return parts[0];
