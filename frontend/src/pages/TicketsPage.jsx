@@ -13,6 +13,8 @@ import Tooltip from "../components/Tooltip";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import TreeToolbar from "../components/TreeToolbar";
 import ReleaseTicketStatusPills from "../components/ReleaseTicketStatusPills";
+import SortDropdown from "../components/SortDropdown";
+import TicketListRowMeta from "../components/TicketListRowMeta";
 import { ticketSearchKeys } from "../constants/searchKeys";
 import { TICKET_RELEASE_NONE } from "../constants/ticketRelease";
 import { TOOLBAR_BTN_BASE, TOOLBAR_BTN_SELECTED } from "../constants/toolbarStyles";
@@ -49,12 +51,23 @@ import {
   getActiveStatusFromChips,
   TICKET_PROJECT_STATUS_QUICK_FILTERS,
 } from "../utils/ticketStatusQuickFilter";
+import {
+  DEFAULT_TICKET_SORT_MODE,
+  TICKET_SORT_OPTIONS,
+  ticketSortParams,
+  ticketSortRequiresResortOnStatusChange,
+} from "../utils/ticketSort";
+import { updateTicketStatusFromListItem } from "../utils/updateTicketStatusFromListItem";
 import { TreeAreaHoverProvider } from "../contexts/TreeAreaHoverContext";
 import { TreeScrollContainer } from "../contexts/TreeScrollContext";
 import { flushAllAutoSavesBeforeSync } from "../utils/autoSaveFlushRegistry";
 import { shouldApplyRefreshedDetail } from "../utils/refreshedDetail";
 
 const PAGE_SIZE = 5000;
+
+/** Compact sort trigger for opened project header. */
+const PROJECT_HEADER_SORT_BTN =
+  "flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-ink dark:hover:bg-slate-800 dark:hover:text-slate-200";
 
 /** Map ticket list rows to the shape CaseTree / buildCaseTree expect. */
 function ticketsAsCaseRows(tickets) {
@@ -67,6 +80,9 @@ function ticketsAsCaseRows(tickets) {
     tags: t.tags || [],
     type: t.type || t.ticket_type || "task",
     ticket_type: t.type || t.ticket_type || "task",
+    assigned_to: t.assigned_to || null,
+    release: t.release || null,
+    parent: t.parent || null,
   }));
 }
 
@@ -96,6 +112,7 @@ function TicketsPage({
   const [tickets, setTickets] = useState([]);
   const [selectedFolderPath, setSelectedFolderPath] = useState(null);
   const [openedProjectPath, setOpenedProjectPath] = useState(null);
+  const [ticketSortMode, setTicketSortMode] = useState(DEFAULT_TICKET_SORT_MODE);
   const [selectedPath, setSelectedPath] = useState(null);
   const [ticketDetail, setTicketDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -158,12 +175,15 @@ function TicketsPage({
   }, [projectTree, openedProjectPath]);
 
   const queryParams = useMemo(() => {
-    const base = chipsToTicketQueryParams(searchChips);
+    const base = {
+      ...chipsToTicketQueryParams(searchChips),
+      ...ticketSortParams(ticketSortMode),
+    };
     if (openedProjectName) {
       return { ...base, project: openedProjectName };
     }
     return base;
-  }, [searchChips, openedProjectName]);
+  }, [searchChips, openedProjectName, ticketSortMode]);
 
   const ticketRows = useMemo(() => ticketsAsCaseRows(tickets), [tickets]);
 
@@ -924,6 +944,63 @@ function TicketsPage({
     void refreshStatusCountsRef.current();
   };
 
+  const handleTicketSortChange = useCallback(
+    (mode) => {
+      setTicketSortMode(mode);
+    },
+    [],
+  );
+
+  const handleTicketStatusChange = useCallback(
+    async (row, nextStatus) => {
+      if (!activeRepoSlug || !row?.file_path) return;
+      const ticket =
+        ticketsRef.current.find((t) => t.file_path === row.file_path) || row;
+      const previousStatus = ticket.status;
+
+      setTickets((prev) => {
+        const next = prev.map((t) =>
+          t.file_path === ticket.file_path ? { ...t, status: nextStatus } : t,
+        );
+        ticketsRef.current = next;
+        return next;
+      });
+      if (selectedPathRef.current === ticket.file_path) {
+        setTicketDetail((prev) =>
+          prev && prev.file_path === ticket.file_path
+            ? { ...prev, status: nextStatus }
+            : prev,
+        );
+      }
+
+      try {
+        await updateTicketStatusFromListItem(ticket, nextStatus, activeRepoSlug);
+        if (ticketSortRequiresResortOnStatusChange(ticketSortMode)) {
+          await reloadTickets({ resort: true });
+        }
+        onAfterRepoWrite?.();
+        void refreshStatusCountsRef.current();
+      } catch (err) {
+        setTickets((prev) => {
+          const next = prev.map((t) =>
+            t.file_path === ticket.file_path ? { ...t, status: previousStatus } : t,
+          );
+          ticketsRef.current = next;
+          return next;
+        });
+        if (selectedPathRef.current === ticket.file_path) {
+          setTicketDetail((prev) =>
+            prev && prev.file_path === ticket.file_path
+              ? { ...prev, status: previousStatus }
+              : prev,
+          );
+        }
+        window.alert(err?.message || "Failed to update ticket status");
+      }
+    },
+    [activeRepoSlug, ticketSortMode, reloadTickets, onAfterRepoWrite],
+  );
+
   const handlePostComment = async (filePath, text) => {
     if (!activeRepoSlug) return;
     const updated = await postTicketComment(filePath, text, activeRepoSlug);
@@ -1091,6 +1168,30 @@ function TicketsPage({
           creatingProject={creatingProject && !openedProjectPath && !archivedViewOpen}
           onCommitInlineProject={archivedViewOpen ? undefined : handleCommitInlineProject}
           getFolderContextMenuItems={getFolderContextMenuItems}
+          caseRowRight={
+            archivedViewOpen
+              ? undefined
+              : (row) => (
+                  <TicketListRowMeta
+                    status={row.status}
+                    assignedTo={row.assigned_to}
+                    onStatusChange={(next) => handleTicketStatusChange(row, next)}
+                  />
+                )
+          }
+          folderHeaderActions={
+            archivedViewOpen ? null : (
+              <SortDropdown
+                options={TICKET_SORT_OPTIONS}
+                value={ticketSortMode}
+                onChange={handleTicketSortChange}
+                ariaLabel="Sort tickets"
+                title="Sort by"
+                buttonClassName={PROJECT_HEADER_SORT_BTN}
+                iconClassName="h-3.5 w-3.5"
+              />
+            )
+          }
           emptyMessage={
             archivedViewOpen
               ? activeRepoSlug

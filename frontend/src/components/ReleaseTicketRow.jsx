@@ -1,5 +1,6 @@
 import CaseRowLabel from "./CaseRowLabel";
 import SidebarRow from "./SidebarRow";
+import TicketListRowMeta from "./TicketListRowMeta";
 import { TicketTypeIcon } from "./TestEntityIcons";
 import {
   TreeRowGuides,
@@ -16,6 +17,8 @@ function ReleaseTicketRow({
   effectiveLevel = 0,
   isSelected = false,
   onSelect,
+  onStatusChange = null,
+  statusChangeDisabled = false,
   rowRef,
   as: Root = "li",
 }) {
@@ -34,6 +37,16 @@ function ReleaseTicketRow({
             selectionOnParent
             icon={<TicketTypeIcon type={ticketType} />}
             label={<CaseRowLabel title={ticket.title} caseId={ticket.ticket_id} />}
+            right={
+              <TicketListRowMeta
+                status={ticket.status}
+                assignedTo={ticket.assigned_to}
+                disabled={statusChangeDisabled}
+                onStatusChange={
+                  onStatusChange ? (next) => onStatusChange(ticket, next) : null
+                }
+              />
+            }
             onClick={() => onSelect?.(ticket)}
           />
         </div>

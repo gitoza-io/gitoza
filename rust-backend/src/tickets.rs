@@ -1451,6 +1451,7 @@ pub(crate) fn query_tickets_db(
         "updated_at".to_string(),
         "indexed_at".to_string(),
         "release".to_string(),
+        "assigned_to".to_string(),
     ]);
     let sort_by = if allowed_sort.contains(&args.sort_by) {
         args.sort_by.clone()
@@ -1461,6 +1462,21 @@ pub(crate) fn query_tickets_db(
         "DESC"
     } else {
         "ASC"
+    };
+
+    // Standup sorts: compound ORDER BY with empty/NULL assignee last.
+    let unassigned_last =
+        "(CASE WHEN assigned_to IS NULL OR TRIM(assigned_to) = '' THEN 1 ELSE 0 END)";
+    let order_sql = if sort_by == "assigned_to" {
+        format!(
+            "{unassigned_last} ASC, LOWER(assigned_to) {direction}, status ASC, ticket_id ASC"
+        )
+    } else if sort_by == "status" {
+        format!(
+            "status {direction}, {unassigned_last} ASC, LOWER(assigned_to) ASC, ticket_id ASC"
+        )
+    } else {
+        format!("{sort_by} {direction}")
     };
 
     let (where_sql, mut filter_params) = build_query_tickets_conditions(repo_slug, &args);
@@ -1481,7 +1497,7 @@ SELECT ticket_id, title, tags, type, status, priority,
        assigned_to, reporter, release, parent
 FROM tickets
 WHERE {where_sql}
-ORDER BY {sort_by} {direction}
+ORDER BY {order_sql}
 LIMIT ? OFFSET ?
 "#
     );
@@ -2383,6 +2399,118 @@ mod tests {
         .unwrap();
         assert_eq!(total, 1);
         assert_eq!(items[0].ticket_id, "DEMO-2");
+    }
+
+    #[test]
+    fn query_tickets_assigned_to_sort_puts_unassigned_last() {
+        let repo = temp_dir("assignee_sort");
+        let project_dir = repo.join(".gitoza/tasks/tickets/demo");
+        fs::create_dir_all(&project_dir).unwrap();
+        let unassigned_rel = ".gitoza/tasks/tickets/demo/DEMO-1.md";
+        let alice_open_rel = ".gitoza/tasks/tickets/demo/DEMO-2.md";
+        let alice_done_rel = ".gitoza/tasks/tickets/demo/DEMO-3.md";
+        let bob_rel = ".gitoza/tasks/tickets/demo/DEMO-4.md";
+        fs::write(
+            repo.join(unassigned_rel),
+            "---\ntitle: Unassigned\nstatus: open\ntype: task\n---\nBody\n",
+        )
+        .unwrap();
+        fs::write(
+            repo.join(alice_open_rel),
+            "---\ntitle: Alice open\nstatus: open\ntype: task\nassigned_to: alice\n---\nBody\n",
+        )
+        .unwrap();
+        fs::write(
+            repo.join(alice_done_rel),
+            "---\ntitle: Alice done\nstatus: done\ntype: task\nassigned_to: alice\n---\nBody\n",
+        )
+        .unwrap();
+        fs::write(
+            repo.join(bob_rel),
+            "---\ntitle: Bob\nstatus: open\ntype: task\nassigned_to: bob\n---\nBody\n",
+        )
+        .unwrap();
+        write_project_meta(
+            &project_dir,
+            &TicketProjectMeta {
+                ticket_prefix: "DEMO".to_string(),
+                archived: false,
+                description: String::new(),
+            },
+        )
+        .unwrap();
+
+        let conn = Connection::open_in_memory().unwrap();
+        init_tickets_schema(&conn).unwrap();
+        let slug = "repo";
+        ensure_project_prefix(&repo, &conn, slug, "demo").unwrap();
+        apply_incremental_ticket_changes(
+            &conn,
+            &repo,
+            slug,
+            &[
+                unassigned_rel.to_string(),
+                alice_open_rel.to_string(),
+                alice_done_rel.to_string(),
+                bob_rel.to_string(),
+            ],
+            &crate::AuditStampSource::CommitMeta(std::collections::HashMap::new()),
+        )
+        .unwrap();
+
+        let (items, total) = query_tickets_db(
+            &conn,
+            slug,
+            QueryTicketsArgs {
+                search: None,
+                status: None,
+                priority: None,
+                ticket_type: None,
+                tag: None,
+                assigned_to: None,
+                release: None,
+                parent: None,
+                ticket_id: None,
+                project: Some("demo".to_string()),
+                param_filters: None,
+                sort_by: "assigned_to".to_string(),
+                sort_dir: "asc".to_string(),
+                limit: 50,
+                offset: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(total, 4);
+        let ids: Vec<&str> = items.iter().map(|t| t.ticket_id.as_str()).collect();
+        // alice (done then open by status ASC) → bob → unassigned last
+        assert_eq!(ids, vec!["DEMO-3", "DEMO-2", "DEMO-4", "DEMO-1"]);
+
+        let (items, total) = query_tickets_db(
+            &conn,
+            slug,
+            QueryTicketsArgs {
+                search: None,
+                status: None,
+                priority: None,
+                ticket_type: None,
+                tag: None,
+                assigned_to: None,
+                release: None,
+                parent: None,
+                ticket_id: None,
+                project: Some("demo".to_string()),
+                param_filters: None,
+                sort_by: "status".to_string(),
+                sort_dir: "asc".to_string(),
+                limit: 50,
+                offset: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(total, 4);
+        let ids: Vec<&str> = items.iter().map(|t| t.ticket_id.as_str()).collect();
+        // done (alice) then open: alice, bob, unassigned
+        assert_eq!(ids, vec!["DEMO-3", "DEMO-2", "DEMO-4", "DEMO-1"]);
     }
 
     #[test]
