@@ -14,6 +14,7 @@ import {
   SORT_DROPDOWN_CONTAINER_CLASS,
   SORT_OPTION_ROW_CLASS,
 } from "./SortDropdown";
+import { formatAssigneeShort } from "../utils/formatAssigneeShort";
 import { formatTicketStatusLabel, TICKET_STATUS_OPTIONS } from "../utils/ticketStatus";
 import { RELEASE_STATUS_QUICK_FILTERS } from "../utils/ticketStatusQuickFilter";
 
@@ -38,8 +39,12 @@ STATUS_VISUAL.cancelled = {
 
 const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
 
+/** Fixed assignee column so status icons align across rows. */
+const ASSIGNEE_COL_CLASS =
+  "inline-block w-20 shrink-0 truncate text-right text-[10px] leading-5";
+
 /**
- * Trailing ticket row chrome: status picker + short assignee.
+ * Trailing ticket row chrome: fixed assignee column, then status picker.
  *
  * @param {{
  *   status?: string | null;
@@ -63,6 +68,9 @@ function TicketListRowMeta({
   const Icon = STATUS_ICONS[visual.icon] || Inbox;
   const statusLabel = formatTicketStatusLabel(statusKey) || "Open";
   const assignee = String(assignedTo ?? "").trim();
+  const assigneeShort = formatAssigneeShort(assignee);
+  const assigneeTooltip = assignee || "Unassigned";
+  const isUnassigned = !assignee;
   const canChange = typeof onStatusChange === "function" && !disabled && !busy;
 
   const handleSelect = async (next) => {
@@ -81,10 +89,21 @@ function TicketListRowMeta({
 
   return (
     <div
-      className="flex max-w-[45%] shrink-0 items-center gap-1"
+      className="flex shrink-0 items-center gap-1"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
+      <Tooltip label={assigneeTooltip} placement="bottom">
+        <span
+          className={`${ASSIGNEE_COL_CLASS} ${
+            isUnassigned
+              ? "text-slate-400 dark:text-slate-500"
+              : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+          {assigneeShort}
+        </span>
+      </Tooltip>
       <div className="relative shrink-0" ref={triggerRef}>
         <Tooltip label={statusLabel} placement="bottom">
           <button
@@ -145,16 +164,6 @@ function TicketListRowMeta({
           </div>
         </ToolbarPopover>
       </div>
-      <span
-        className={`min-w-0 truncate text-[10px] tabular-nums ${
-          assignee
-            ? "text-slate-500 dark:text-slate-400"
-            : "text-slate-400 dark:text-slate-500"
-        }`}
-        title={assignee || "Unassigned"}
-      >
-        {assignee || "—"}
-      </span>
     </div>
   );
 }
