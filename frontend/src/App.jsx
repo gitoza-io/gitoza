@@ -124,7 +124,7 @@ import { isTauri } from "./utils/tauriEnv";
 import { dismissUpdateNotice } from "./utils/updateNotificationPrefs.js";
 import { isMacTauri } from "./utils/platform";
 import { isStorageSyncConfigured } from "./utils/isStorageSyncConfigured";
-import { shouldWarnOnAppClose } from "./utils/appCloseGuard";
+import { createCloseGuardLock, shouldWarnOnAppClose } from "./utils/appCloseGuard";
 import {
   DEFAULT_PROJECT_MODULES,
   DEFAULT_REPO_FEATURE_FLAGS,
@@ -230,6 +230,7 @@ function App() {
   const [agbError, setAgbError] = useState("");
   const [agbDisplayVersion, setAgbDisplayVersion] = useState(null);
   const allowCloseRef = useRef(false);
+  const closeGuardLock = useRef(createCloseGuardLock()).current;
 
   const closeApplication = useCallback(async () => {
     allowCloseRef.current = true;
@@ -639,33 +640,41 @@ function App() {
             await finishClose();
             return;
           }
+          if (!closeGuardLock.tryBegin()) return;
 
-          await flushAllAutoSavesBeforeSync();
+          try {
+            await flushAllAutoSavesBeforeSync();
 
-          let snap = closeGuardSnapshotRef.current;
-          const slug = activeRepoSlugRef.current;
-          if (slug) {
-            try {
-              const repoData = await getRepoStatus(slug, { sync: false });
-              if (repoData) {
-                setRepoStatus(repoData);
-                snap = {
-                  workplaceMode: repoData.workplace_mode ?? null,
-                  pushFailed: Boolean(repoData.push_failed_due_to_remote),
-                  workspaceKind: closeGuardSnapshotRef.current.workspaceKind,
-                };
-                closeGuardSnapshotRef.current = snap;
+            let snap = closeGuardSnapshotRef.current;
+            const slug = activeRepoSlugRef.current;
+            if (slug) {
+              try {
+                const repoData = await getRepoStatus(slug, { sync: false });
+                if (repoData) {
+                  setRepoStatus(repoData);
+                  snap = {
+                    workplaceMode: repoData.workplace_mode ?? null,
+                    pushFailed: Boolean(repoData.push_failed_due_to_remote),
+                    workspaceKind: closeGuardSnapshotRef.current.workspaceKind,
+                  };
+                  closeGuardSnapshotRef.current = snap;
+                }
+              } catch {
+                /* use pre-flush snapshot */
               }
-            } catch {
-              /* use pre-flush snapshot */
             }
-          }
 
-          if (shouldWarnOnAppClose(snap)) {
-            setShowCloseUnsyncedModal(true);
-            return;
+            if (shouldWarnOnAppClose(snap)) {
+              closeGuardLock.markModalOpen();
+              setShowCloseUnsyncedModal(true);
+              return;
+            }
+            await finishClose();
+          } catch (err) {
+            console.error("[close-guard] failed:", err);
+          } finally {
+            closeGuardLock.releaseIfNotModal();
           }
-          await finishClose();
         });
         if (!alive) {
           fn();
@@ -683,17 +692,20 @@ function App() {
   }, []);
 
   const handleCloseUnsyncedStay = useCallback(() => {
+    closeGuardLock.clearModal();
     setShowCloseUnsyncedModal(false);
-  }, []);
+  }, [closeGuardLock]);
 
   const handleCloseUnsyncedGoToConfirm = useCallback(() => {
+    closeGuardLock.clearModal();
     setShowCloseUnsyncedModal(false);
     const view = activeViewRef.current;
     if (view === "confirmChanges" || view === "resolveConflicts") return;
     void handleSyncClickRef.current?.();
-  }, []);
+  }, [closeGuardLock]);
 
   const handleCloseUnsyncedAnyway = useCallback(async () => {
+    closeGuardLock.clearModal();
     setShowCloseUnsyncedModal(false);
     allowCloseRef.current = true;
     if (isTauri()) {
@@ -705,7 +717,7 @@ function App() {
       return;
     }
     window.close();
-  }, []);
+  }, [closeGuardLock]);
 
   const reviewEnabled = featureFlags.enable_review_system !== false;
   const projectModules = featureFlags.modules ?? DEFAULT_PROJECT_MODULES;
