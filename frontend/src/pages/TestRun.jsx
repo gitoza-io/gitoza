@@ -235,7 +235,6 @@ function TestRun({
 
   useEffect(() => {
     if (readOnly) {
-      setIsEditingRunSummary(false);
       setCreatingRun(false);
       setCreateModalOpen(false);
       setAddCasesModalOpen(false);
@@ -266,7 +265,6 @@ function TestRun({
   const [duplicateDesc, setDuplicateDesc] = useState("");
   const [duplicateLoading, setDuplicateLoading] = useState(false);
   const [renamingRunId, setRenamingRunId] = useState(null);
-  const [isEditingRunSummary, setIsEditingRunSummary] = useState(false);
 
   const savedRunResultsRef = useRef({});
   savedRunResultsRef.current = savedRunResults;
@@ -1267,14 +1265,12 @@ function TestRun({
       if (parsed.runId !== selectedRunId) {
         setSelectedRunId(parsed.runId);
         setSelectedCaseIdInRun(null);
-        setIsEditingRunSummary(false);
         setSelectedRunCasePathsByRunId((prev) => ({
           ...prev,
           [parsed.runId]: prev[parsed.runId] ?? new Set(),
         }));
       } else if (parsed.isRunRoot) {
         setSelectedCaseIdInRun(null);
-        setIsEditingRunSummary(false);
       }
       if (runDetailsByRunId[parsed.runId] === undefined) {
         ensureRunHeaderLoaded(parsed.runId);
@@ -1374,7 +1370,6 @@ function TestRun({
       if (!parsed?.runId) return;
       setSelectedRunId(parsed.runId);
       setSelectedCaseIdInRun(null);
-      setIsEditingRunSummary(false);
     },
     [handleSelectSearchFolder],
   );
@@ -2033,8 +2028,6 @@ function TestRun({
         loading={runDetailForPanel === undefined}
         reviewEnabled={reviewEnabled}
         readOnly={readOnly}
-        isEditing={isEditingRunSummary}
-        onToggleEdit={readOnly ? undefined : setIsEditingRunSummary}
         onSaveRun={async (payload) => {
           if (readOnly) return;
           const runId = payload?.run_id;

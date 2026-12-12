@@ -8,10 +8,12 @@ import {
 } from "./markdownSmartPaste";
 
 describe("normalizeMarkdownEditorMode", () => {
-  it("defaults unknown values to normal", () => {
-    expect(normalizeMarkdownEditorMode(null)).toBe("normal");
-    expect(normalizeMarkdownEditorMode("fancy")).toBe("normal");
+  it("defaults unknown values to view", () => {
+    expect(normalizeMarkdownEditorMode(null)).toBe("view");
+    expect(normalizeMarkdownEditorMode("fancy")).toBe("view");
     expect(normalizeMarkdownEditorMode("markdown")).toBe("markdown");
+    expect(normalizeMarkdownEditorMode("normal")).toBe("normal");
+    expect(normalizeMarkdownEditorMode("view")).toBe("view");
   });
 });
 

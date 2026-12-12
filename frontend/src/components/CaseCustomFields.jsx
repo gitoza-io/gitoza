@@ -2,7 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, X } from "lucide-react";
 import ParamKeyValueComposer from "./ParamKeyValueComposer";
-import { METADATA_CHIP_CLS, METADATA_EDIT_INPUT_CLS, METADATA_EDIT_INPUT_DEFAULT_CLS, METADATA_LABEL_CLS, MetadataFieldEdit, MetadataFieldRead } from "./MetadataField";
+import {
+  METADATA_CHIP_CLS,
+  METADATA_EDIT_INPUT_CLS,
+  METADATA_EDIT_INPUT_DEFAULT_CLS,
+  METADATA_LABEL_CLS,
+  METADATA_VALUE_CLS,
+  METADATA_VALUE_DEFAULT_CLS,
+  MetadataFieldEdit,
+  MetadataFieldRead,
+  MetadataInlineEditChip,
+} from "./MetadataField";
 import { paramValuesForKey } from "../utils/caseFilters";
 
 const FIELD_VALUE_INPUT_CLS = `${METADATA_EDIT_INPUT_CLS} ${METADATA_EDIT_INPUT_DEFAULT_CLS}`;
@@ -174,6 +184,8 @@ export function CustomFieldEdit({
   disabled = false,
   paramKeys = [],
   paramValuesByKey = {},
+  /** When true, show value until clicked (display-first). */
+  displayFirst = false,
 }) {
   const key = String(fieldKey ?? "").trim();
   if (!key) return null;
@@ -183,32 +195,51 @@ export function CustomFieldEdit({
     [key, paramValuesByKey, paramKeys],
   );
 
-  return (
-    <MetadataFieldEdit label={key}>
-      <div className="flex items-center gap-1">
-        <FieldCombobox
-          value={value ?? ""}
-          disabled={disabled}
-          options={valueOptions}
-          maxSuggestions={PARAM_SUGGESTION_LIMIT}
-          className={FIELD_VALUE_INPUT_CLS}
-          onChange={onValueChange}
-          onCommit={onValueChange}
-          placeholder="Value"
-          inputId={undefined}
-        />
-        <button
-          type="button"
-          onClick={onRemove}
-          disabled={disabled}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] text-slate-500 transition hover:bg-slate-200 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
-          aria-label={`Remove ${key}`}
-        >
-          <X className="h-3 w-3" />
-        </button>
-      </div>
-    </MetadataFieldEdit>
+  const editor = (
+    <div className="flex items-center gap-1">
+      <FieldCombobox
+        value={value ?? ""}
+        disabled={disabled}
+        options={valueOptions}
+        maxSuggestions={PARAM_SUGGESTION_LIMIT}
+        className={FIELD_VALUE_INPUT_CLS}
+        onChange={onValueChange}
+        onCommit={onValueChange}
+        placeholder="Value"
+        inputId={undefined}
+      />
+      <button
+        type="button"
+        onClick={onRemove}
+        disabled={disabled}
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] text-slate-500 transition hover:bg-slate-200 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+        aria-label={`Remove ${key}`}
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </div>
   );
+
+  if (displayFirst) {
+    return (
+      <MetadataInlineEditChip
+        label={key}
+        disabled={disabled}
+        display={
+          <span
+            className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}
+            title={value ?? ""}
+          >
+            {value || "—"}
+          </span>
+        }
+      >
+        {editor}
+      </MetadataInlineEditChip>
+    );
+  }
+
+  return <MetadataFieldEdit label={key}>{editor}</MetadataFieldEdit>;
 }
 
 /**
@@ -220,6 +251,8 @@ export function CustomFieldsEditStrip({
   paramKeys = [],
   paramValuesByKey = {},
   disabled = false,
+  /** Display-first chips (click to edit) instead of always-open inputs. */
+  displayFirst = false,
 }) {
   const [draftOpen, setDraftOpen] = useState(false);
   const [duplicateKeyError, setDuplicateKeyError] = useState("");
@@ -327,6 +360,7 @@ export function CustomFieldsEditStrip({
           fieldKey={key}
           value={val}
           disabled={disabled}
+          displayFirst={displayFirst}
           paramKeys={persistedKeys}
           paramValuesByKey={paramValuesByKey}
           onValueChange={(next) => handleValueChange(key, next)}

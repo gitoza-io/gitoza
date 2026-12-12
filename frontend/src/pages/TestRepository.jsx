@@ -60,10 +60,8 @@ function TestRepository({
   onSelectBrowseFolder,
   caseDetail,
   caseDetailLoading = false,
-  isEditingCase,
   onSelectCase,
   onClearSelection,
-  onToggleEdit,
   onSaveCase,
   onPostCaseComment,
   onDeleteCaseComment,
@@ -820,8 +818,6 @@ function TestRepository({
       caseDetail={caseDetail}
       selectedCaseFilePath={selectedCaseFilePath}
       caseDetailLoading={caseDetailLoading}
-      isEditing={isEditingCase}
-      onToggleEdit={onToggleEdit}
       onClearSelection={onClearSelection}
       onSave={onSaveCase}
       onPostCaseComment={onPostCaseComment}

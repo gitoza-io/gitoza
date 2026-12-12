@@ -2,6 +2,7 @@ import TurndownService from "turndown";
 
 export const MARKDOWN_EDITOR_MODE_KEY = "gitoza.markdownEditorMode";
 export const MARKDOWN_EDITOR_MODES = Object.freeze({
+  view: "view",
   normal: "normal",
   markdown: "markdown",
 });
@@ -64,28 +65,29 @@ function getTurndown() {
 
 /**
  * @param {unknown} value
- * @returns {"normal" | "markdown"}
+ * @returns {"view" | "normal" | "markdown"}
  */
 export function normalizeMarkdownEditorMode(value) {
-  return value === MARKDOWN_EDITOR_MODES.markdown
-    ? MARKDOWN_EDITOR_MODES.markdown
-    : MARKDOWN_EDITOR_MODES.normal;
+  if (value === MARKDOWN_EDITOR_MODES.markdown) return MARKDOWN_EDITOR_MODES.markdown;
+  if (value === MARKDOWN_EDITOR_MODES.normal) return MARKDOWN_EDITOR_MODES.normal;
+  if (value === MARKDOWN_EDITOR_MODES.view) return MARKDOWN_EDITOR_MODES.view;
+  return MARKDOWN_EDITOR_MODES.view;
 }
 
 /**
- * @returns {"normal" | "markdown"}
+ * @returns {"view" | "normal" | "markdown"}
  */
 export function loadMarkdownEditorMode() {
   try {
-    if (typeof localStorage === "undefined") return MARKDOWN_EDITOR_MODES.normal;
+    if (typeof localStorage === "undefined") return MARKDOWN_EDITOR_MODES.view;
     return normalizeMarkdownEditorMode(localStorage.getItem(MARKDOWN_EDITOR_MODE_KEY));
   } catch {
-    return MARKDOWN_EDITOR_MODES.normal;
+    return MARKDOWN_EDITOR_MODES.view;
   }
 }
 
 /**
- * @param {"normal" | "markdown"} mode
+ * @param {"view" | "normal" | "markdown"} mode
  */
 export function saveMarkdownEditorMode(mode) {
   try {

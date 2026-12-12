@@ -1,5 +1,16 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, Pencil } from "lucide-react";
+import ToolbarPopover from "./ToolbarPopover";
+import {
+  SORT_DROPDOWN_CONTAINER_CLASS,
+  SORT_OPTION_ROW_CLASS,
+} from "./SortDropdown";
+
 export const METADATA_CHIP_CLS =
   "inline-flex min-w-[6rem] max-w-full flex-col self-stretch gap-0.5 rounded-md border border-slate-200/90 bg-slate-100 px-2.5 py-1.5 shadow-sm transition-colors dark:border-slate-600/80 dark:bg-slate-800/90";
+
+export const METADATA_CHIP_INTERACTIVE_CLS =
+  `${METADATA_CHIP_CLS} group/meta cursor-pointer hover:border-slate-300 hover:bg-slate-50 dark:hover:border-slate-500 dark:hover:bg-slate-800`;
 
 export const METADATA_LABEL_CLS =
   "text-[11px] font-semibold leading-none tracking-wide text-slate-600 dark:text-slate-300";
@@ -19,6 +30,11 @@ export const METADATA_EDIT_INPUT_CLS =
   "box-border h-8 min-h-[2rem] w-28 min-w-[5rem] max-w-[10rem] rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-400/40 dark:border-slate-500 dark:bg-slate-950 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/30";
 
 export const METADATA_EDIT_INPUT_DEFAULT_CLS = "text-slate-900 dark:text-slate-100";
+
+const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
+
+const EDIT_PENCIL_CLS =
+  "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 opacity-0 transition group-hover/meta:opacity-100 group-focus-within/meta:opacity-100 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-100";
 
 /**
  * Read-only metadata chip: label on top, value or custom content below.
@@ -59,6 +75,324 @@ export function MetadataFieldEdit({ label, children, className = "" }) {
     <div className={`${METADATA_CHIP_CLS} ${className}`.trim()}>
       <span className={METADATA_LABEL_CLS}>{label}</span>
       <div className={METADATA_EDIT_SLOT_CLS}>{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Display-first chip shell: idle display, click (or controlled) opens editor slot.
+ */
+export function MetadataDisplayEditChip({
+  label,
+  className = "",
+  display = null,
+  displayClassName = "",
+  emptyLabel = "—",
+  children = null,
+  editing: editingProp = null,
+  onEditingChange = null,
+  disabled = false,
+  /** When true, whole chip click starts edit (default). Set false for link+pencil. */
+  clickToEdit = true,
+}) {
+  const [internalEditing, setInternalEditing] = useState(false);
+  const controlled = typeof editingProp === "boolean";
+  const editing = controlled ? editingProp : internalEditing;
+
+  const setEditing = (next) => {
+    if (disabled) return;
+    if (!controlled) setInternalEditing(next);
+    onEditingChange?.(next);
+  };
+
+  useEffect(() => {
+    if (!editing) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setEditing(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [editing]);
+
+  if (!label) return null;
+
+  if (editing) {
+    return (
+      <div className={`${METADATA_CHIP_CLS} ${className}`.trim()}>
+        <span className={METADATA_LABEL_CLS}>{label}</span>
+        <div className={METADATA_EDIT_SLOT_CLS}>{children}</div>
+      </div>
+    );
+  }
+
+  const chipCls = disabled
+    ? METADATA_CHIP_CLS
+    : `${METADATA_CHIP_INTERACTIVE_CLS} ${className}`.trim();
+
+  return (
+    <div
+      className={chipCls}
+      role={clickToEdit && !disabled ? "button" : undefined}
+      tabIndex={clickToEdit && !disabled ? 0 : undefined}
+      onClick={
+        clickToEdit && !disabled
+          ? (e) => {
+              e.preventDefault();
+              setEditing(true);
+            }
+          : undefined
+      }
+      onKeyDown={
+        clickToEdit && !disabled
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setEditing(true);
+              }
+            }
+          : undefined
+      }
+    >
+      <span className={METADATA_LABEL_CLS}>{label}</span>
+      <div className={METADATA_VALUE_SLOT_CLS}>
+        {display ?? (
+          <span
+            className={`${METADATA_VALUE_CLS} ${displayClassName || METADATA_VALUE_DEFAULT_CLS}`.trim()}
+          >
+            {emptyLabel}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Enum chip: display value, click opens popover listbox (tree-status style).
+ *
+ * @param {{
+ *   label: string,
+ *   value: string,
+ *   options: { value: string, label: string, icon?: import('react').ComponentType, iconClass?: string }[],
+ *   onChange: (next: string) => void,
+ *   valueClassName?: string,
+ *   formatDisplay?: (value: string, option?: object) => string,
+ *   disabled?: boolean,
+ *   className?: string,
+ *   align?: 'left'|'right',
+ * }} props
+ */
+export function MetadataEnumChip({
+  label,
+  value,
+  options = [],
+  onChange,
+  valueClassName = "",
+  formatDisplay = null,
+  disabled = false,
+  className = "",
+  align = "left",
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef(null);
+  const valueKey = String(value ?? "").trim().toLowerCase();
+  const active = options.find((o) => o.value === valueKey) ?? options.find((o) => o.value === value);
+  const displayText =
+    typeof formatDisplay === "function"
+      ? formatDisplay(value, active)
+      : active?.label ?? value ?? "—";
+  const ActiveIcon = active?.icon ?? null;
+
+  const handleSelect = (next) => {
+    setOpen(false);
+    if (next !== valueKey && typeof onChange === "function") onChange(next);
+  };
+
+  if (!label) return null;
+
+  return (
+    <div
+      ref={triggerRef}
+      className={`${disabled ? METADATA_CHIP_CLS : METADATA_CHIP_INTERACTIVE_CLS} ${className}`.trim()}
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      aria-label={`${label}: ${displayText}`}
+      onClick={(e) => {
+        e.preventDefault();
+        if (disabled) return;
+        setOpen((prev) => !prev);
+      }}
+      onKeyDown={(e) => {
+        if (disabled) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setOpen((prev) => !prev);
+        }
+      }}
+    >
+      <span className={METADATA_LABEL_CLS}>{label}</span>
+      <div className={`${METADATA_VALUE_SLOT_CLS} gap-1.5`}>
+        {ActiveIcon ? (
+          <ActiveIcon
+            className={`h-3.5 w-3.5 shrink-0 ${active?.iconClass || ""}`}
+            aria-hidden
+            strokeWidth={2}
+          />
+        ) : null}
+        <span
+          className={`${METADATA_VALUE_CLS} ${valueClassName || METADATA_VALUE_DEFAULT_CLS}`.trim()}
+        >
+          {displayText}
+        </span>
+      </div>
+      <ToolbarPopover
+        open={open}
+        onClose={() => setOpen(false)}
+        anchorRef={triggerRef}
+        align={align}
+      >
+        <div
+          className={`${SORT_DROPDOWN_CONTAINER_CLASS} flex min-w-[9.5rem] flex-col`}
+          role="listbox"
+          aria-label={`Set ${label}`}
+        >
+          {options.map((opt) => {
+            const isActive = opt.value === valueKey || opt.value === value;
+            const OptIcon = opt.icon ?? null;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={isActive}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleSelect(opt.value);
+                }}
+                className={SORT_OPTION_ROW_CLASS}
+              >
+                <span className={CHECK_SLOT_CLASS} aria-hidden>
+                  {isActive ? (
+                    <Check className="h-4 w-4 text-ink dark:text-slate-100" />
+                  ) : null}
+                </span>
+                {OptIcon ? (
+                  <OptIcon
+                    className={`h-3.5 w-3.5 shrink-0 ${opt.iconClass || ""}`}
+                    aria-hidden
+                    strokeWidth={2}
+                  />
+                ) : null}
+                <span className="min-w-0 flex-1 truncate">{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </ToolbarPopover>
+    </div>
+  );
+}
+
+/**
+ * Inline edit chip: click display to mount editor children; Esc closes.
+ * Call `onRequestClose` from children (e.g. blur) to leave edit mode.
+ */
+export function MetadataInlineEditChip({
+  label,
+  className = "",
+  display = null,
+  displayClassName = "",
+  emptyLabel = "—",
+  disabled = false,
+  children,
+}) {
+  const [editing, setEditing] = useState(false);
+
+  return (
+    <MetadataDisplayEditChip
+      label={label}
+      className={className}
+      display={
+        display ?? (
+          <span
+            className={`${METADATA_VALUE_CLS} ${displayClassName || METADATA_VALUE_DEFAULT_CLS}`.trim()}
+          >
+            {emptyLabel}
+          </span>
+        )
+      }
+      editing={editing}
+      onEditingChange={setEditing}
+      disabled={disabled}
+      clickToEdit
+    >
+      {typeof children === "function"
+        ? children({ close: () => setEditing(false) })
+        : children}
+    </MetadataDisplayEditChip>
+  );
+}
+
+/**
+ * Link field: primary content navigates; pencil enters edit mode for picker.
+ */
+export function MetadataLinkEditChip({
+  label,
+  className = "",
+  linkContent = null,
+  emptyLabel = "—",
+  hasValue = false,
+  disabled = false,
+  children,
+}) {
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return (
+      <MetadataDisplayEditChip
+        label={label}
+        className={className}
+        editing
+        onEditingChange={setEditing}
+        disabled={disabled}
+        clickToEdit={false}
+      >
+        {typeof children === "function"
+          ? children({ close: () => setEditing(false) })
+          : children}
+      </MetadataDisplayEditChip>
+    );
+  }
+
+  return (
+    <div
+      className={`${METADATA_CHIP_CLS} group/meta ${className}`.trim()}
+    >
+      <span className={METADATA_LABEL_CLS}>{label}</span>
+      <div className={`${METADATA_VALUE_SLOT_CLS} gap-1`}>
+        <div className="min-w-0 flex-1">
+          {hasValue ? linkContent : (
+            <span className={`${METADATA_VALUE_CLS} text-slate-400 dark:text-slate-500`}>
+              {emptyLabel}
+            </span>
+          )}
+        </div>
+        {!disabled ? (
+          <button
+            type="button"
+            className={EDIT_PENCIL_CLS}
+            aria-label={`Edit ${label}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setEditing(true);
+            }}
+          >
+            <Pencil className="h-3 w-3" aria-hidden />
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CommentStream from "./CommentStream";
 import { useGitUserName } from "../hooks/useGitUserName";
-import { ChevronDown, FilePlus2, Pencil, Eye, Save, Table2, X } from "lucide-react";
+import { ChevronDown, FilePlus2, Save, Table2, X } from "lucide-react";
 import CaseBreadcrumb from "./CaseBreadcrumb";
-import CaseDetailView from "./CaseDetailView";
 import { CustomFieldsEditStrip } from "./CaseCustomFields";
-import { METADATA_EDIT_INPUT_CLS, METADATA_EDIT_INPUT_DEFAULT_CLS, MetadataFieldEdit } from "./MetadataField";
+import {
+  METADATA_VALUE_CLS,
+  METADATA_VALUE_DEFAULT_CLS,
+  MetadataEnumChip,
+  MetadataInlineEditChip,
+  MetadataLinkEditChip,
+} from "./MetadataField";
+import TicketIdChip from "./TicketIdChip";
+import { getTagColorClass } from "../utils/tagColor";
 import DetailPanel from "./DetailPanel";
 import Tooltip from "./Tooltip";
 import DetailPanelEmpty from "./DetailPanelEmpty";
@@ -39,6 +46,12 @@ const selectCls =
   "w-full rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none ring-indigo-400 transition focus:ring-2 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100";
 const labelCls = "mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400";
 
+const CASE_PRIORITY_OPTIONS = [
+  { value: "high", label: "High" },
+  { value: "medium", label: "Medium" },
+  { value: "low", label: "Low" },
+];
+
 const inlineCls =
   "bg-transparent border-0 border-b border-transparent outline-none transition-colors focus:border-indigo-400 dark:focus:border-indigo-500";
 
@@ -67,15 +80,13 @@ const normalizeCaseDraft = (d) => ({
 });
 
 /**
- * Fixed right panel: empty state, read-only detail, or inline edit/create. Save-as-template uses a small name modal.
- * Edit mode auto-saves with debounce; Save button removed. Cancel / Eye discards pending draft.
+ * Fixed right panel: empty state, editable detail, or create. Save-as-template uses a small name modal.
+ * Detail auto-saves with debounce when ready and not locked.
  */
 function CaseEditorPanel({
   caseDetail,
   selectedCaseFilePath,
   caseDetailLoading = false,
-  isEditing,
-  onToggleEdit,
   onClearSelection,
   onSave,
   onPostCaseComment,
@@ -178,15 +189,13 @@ function CaseEditorPanel({
   }, [caseDetail, selectedCaseFilePath]);
 
   useEffect(() => {
-    if (!isEditing) {
-      prevInitKeyRef.current = null;
+    if (!caseDetailReady || editorLocked) {
       setMeasuredBodyHeight(null);
     }
-  }, [isEditing]);
+  }, [caseDetailReady, editorLocked]);
 
-  // When switching to edit mode, measure text height with a hidden textarea then set editor height (avoids fixed small height on first paint).
   useEffect(() => {
-    if (!isEditing || !bodyMeasureRef.current) return;
+    if (!caseDetailReady || editorLocked || !bodyMeasureRef.current) return;
     let cancelled = false;
     const id = requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -199,7 +208,7 @@ function CaseEditorPanel({
       cancelled = true;
       cancelAnimationFrame(id);
     };
-  }, [isEditing, body]);
+  }, [caseDetailReady, editorLocked, body]);
 
   useEffect(() => {
     if (showCreateForm) {
@@ -300,7 +309,7 @@ function CaseEditorPanel({
   );
 
   const { flush } = useDebouncedAutoSave({
-    enabled: isEditing && !!selectedCaseFilePath && caseDetailReady,
+    enabled: !editorLocked && !!selectedCaseFilePath && caseDetailReady,
     key: selectedCaseFilePath,
     draft,
     persisted: persistedSnapshot,
@@ -315,7 +324,7 @@ function CaseEditorPanel({
   }, [flush]);
 
   useEffect(() => {
-    if (!isEditing || !repoSlug || !caseDetailReady) {
+    if (editorLocked || !repoSlug || !caseDetailReady) {
       setCaseTemplates([]);
       setTemplateMenuOpen(false);
       return;
@@ -335,7 +344,7 @@ function CaseEditorPanel({
     return () => {
       cancelled = true;
     };
-  }, [isEditing, repoSlug, caseDetailReady, selectedCaseFilePath]);
+  }, [editorLocked, repoSlug, caseDetailReady, selectedCaseFilePath]);
 
   useEffect(() => {
     if (!templateMenuOpen) return;
@@ -677,37 +686,7 @@ function CaseEditorPanel({
     );
   }
 
-  // ─── Read-only detail + edit toggle ───
-  if (!isEditing && caseDetail) {
-    return (
-      <DetailPanel title={<CaseBreadcrumb filePath={caseDetail.file_path} />} bodyScroll={false}>
-        <CaseDetailView
-          testCase={{ ...caseDetail, body: body ?? caseDetail.body }}
-          repoSlug={repoSlug}
-          reviewEnabled={reviewEnabled}
-          onOpenTicket={onOpenTicket}
-          onOpenWikiPage={onOpenWikiPage}
-          scrollEndContent={caseCommentStream}
-          caseIdRowExtra={
-            !editorLocked ? (
-              <Tooltip label="Edit" placement="bottom-end">
-                <button
-                  type="button"
-                  onClick={() => onToggleEdit?.(true)}
-                  className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
-                  aria-label="Edit"
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
-              </Tooltip>
-            ) : null
-          }
-        />
-      </DetailPanel>
-    );
-  }
-
-  // ─── Edit mode: sticky header + toolbar, only body scrolls (same pattern as Run) ───
+  // ─── Detail: sticky header + toolbar, only body scrolls (same pattern as Run) ───
   const priorityKey = priority.toLowerCase();
   const archivedByPath = isCaseArchived({
     file_path: caseDetail?.file_path ?? selectedCaseFilePath,
@@ -736,64 +715,62 @@ function CaseEditorPanel({
             Archived
           </span>
         ) : null}
-        <Tooltip label="Editing mode" placement="bottom">
-          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-100">
-            <Pencil className="h-3 w-3" />
-            Editing
-          </span>
-        </Tooltip>
         <ApproveStatusBadge status={caseDetail?.approve_status} reviewEnabled={reviewEnabled} />
-        <Tooltip label="View" placement="bottom-end">
-          <button
-            type="button"
-            onClick={async () => {
-              await flush();
-              const draft = {
-                title,
-                priority,
-                status,
-                requirement_ids: requirementIds,
-                assigned_to: assignedTo,
-                automated,
-                tagsStr,
-                body,
-                params,
-                tags: (tagsStr || "").split(",").map((t) => t.trim()).filter(Boolean),
-              };
-              onToggleEdit?.(false, draft);
-            }}
-            className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
-            aria-label="View"
-          >
-            <Eye className="h-4 w-4" />
-          </button>
-        </Tooltip>
       </div>
+      {error ? (
+        <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>
+      ) : null}
     </header>
   );
 
   const caseMetadataStrip = (
     <div className="flex flex-wrap items-stretch gap-2">
-      <MetadataFieldEdit label="Priority">
-        <select
-          value={priority}
-          onChange={(e) => setPriority(e.target.value)}
-          className={`${METADATA_EDIT_INPUT_CLS} ${priorityColors[priorityKey] || METADATA_EDIT_INPUT_DEFAULT_CLS} cursor-pointer appearance-none pr-7 shadow-sm`}
-        >
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-        </select>
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Requirement" className="min-w-[12rem] max-w-full">
-        <TicketIdsInput
-          value={requirementIds}
-          onChange={setRequirementIds}
-          repoSlug={repoSlug}
-          disabled={editorLocked}
-        />
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Automated">
+      <MetadataEnumChip
+        label="Priority"
+        value={priority}
+        options={CASE_PRIORITY_OPTIONS}
+        onChange={setPriority}
+        valueClassName={priorityColors[priorityKey] || METADATA_VALUE_DEFAULT_CLS}
+        formatDisplay={(v) => capitalize(v)}
+        disabled={editorLocked}
+      />
+      <MetadataLinkEditChip
+        label="Requirement"
+        className="min-w-[12rem] max-w-full"
+        hasValue={normalizeRequirementIds(requirementIds).length > 0}
+        disabled={editorLocked}
+        linkContent={
+          <div className="flex flex-wrap items-center gap-1">
+            {normalizeRequirementIds(requirementIds).map((id) => (
+              <TicketIdChip
+                key={id}
+                ticketId={id}
+                repoSlug={repoSlug}
+                onOpenTicket={onOpenTicket}
+                showLabel={false}
+              />
+            ))}
+          </div>
+        }
+      >
+        {({ close }) => (
+          <TicketIdsInput
+            value={requirementIds}
+            onChange={setRequirementIds}
+            repoSlug={repoSlug}
+            disabled={editorLocked}
+          />
+        )}
+      </MetadataLinkEditChip>
+      <MetadataInlineEditChip
+        label="Automated"
+        disabled={editorLocked}
+        display={
+          <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
+            {automated ? "Yes" : "No"}
+          </span>
+        }
+      >
         <label className="flex min-h-[1.75rem] cursor-pointer items-center gap-2 px-0.5">
           <input
             type="checkbox"
@@ -803,29 +780,63 @@ function CaseEditorPanel({
             aria-label="Automated test case"
           />
         </label>
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Assigned to">
-        <AssigneeInput
-          value={assignedTo}
-          onChange={setAssignedTo}
-          suggestions={allUsernames ?? []}
-          placeholder="—"
-        />
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Tags" className="min-w-[12rem]">
+      </MetadataInlineEditChip>
+      <MetadataInlineEditChip
+        label="Assigned to"
+        disabled={editorLocked}
+        display={
+          assignedTo ? (
+            <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
+              {assignedTo}
+            </span>
+          ) : null
+        }
+        emptyLabel="—"
+      >
+        {({ close }) => (
+          <AssigneeInput
+            value={assignedTo}
+            onChange={setAssignedTo}
+            suggestions={allUsernames ?? []}
+            placeholder="—"
+            onBlur={close}
+          />
+        )}
+      </MetadataInlineEditChip>
+      <MetadataInlineEditChip
+        label="Tags"
+        className="min-w-[12rem]"
+        disabled={editorLocked}
+        display={
+          displayTags.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {displayTags.map((tag) => (
+                <span
+                  key={tag}
+                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          ) : null
+        }
+        emptyLabel="—"
+      >
         <TagsInput
           value={displayTags}
           onChange={handleTagsChange}
           options={persistedTags}
           disabled={editorLocked}
         />
-      </MetadataFieldEdit>
+      </MetadataInlineEditChip>
       <CustomFieldsEditStrip
         value={params}
         onChange={setParams}
         paramKeys={paramKeys ?? []}
         paramValuesByKey={paramValuesByKey ?? {}}
         disabled={editorLocked}
+        displayFirst
       />
     </div>
   );
@@ -836,6 +847,8 @@ function CaseEditorPanel({
     className:
       "min-h-[7.5rem] w-full overflow-y-hidden resize-none border-0 bg-transparent text-sm leading-relaxed text-ink outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500",
     measureRef: bodyMeasureRef,
+    onOpenTicket,
+    onOpenWikiPage,
   });
 
   return (
@@ -946,9 +959,8 @@ function CaseEditorPanel({
             </>
           }
         />
-        {(error || caseDetail?.updated_at || caseDetail?.updated_by) && (
+        {(caseDetail?.updated_at || caseDetail?.updated_by) && (
           <footer className="shrink-0 border-t border-slate-200 px-2 py-1.5 dark:border-slate-700">
-            {error && <div className="mb-1 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
             <UpdatedByLine updatedAt={caseDetail?.updated_at} updatedBy={caseDetail?.updated_by} />
           </footer>
         )}

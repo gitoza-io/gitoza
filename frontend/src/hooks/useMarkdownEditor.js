@@ -63,7 +63,9 @@ export function useMarkdownEditor(value, onChange, options = {}) {
   const liveEditorRef = bodyEditorRef;
   const useLive = Boolean(livePreview);
   const [editorMode, setEditorModeState] = useState(() => loadMarkdownEditorMode());
-  const isVisual = normalizeMarkdownEditorMode(editorMode) === MARKDOWN_EDITOR_MODES.normal;
+  const normalizedMode = normalizeMarkdownEditorMode(editorMode);
+  const isVisual = normalizedMode === MARKDOWN_EDITOR_MODES.normal;
+  const isViewMode = normalizedMode === MARKDOWN_EDITOR_MODES.view;
   const [inTable, setInTable] = useState(false);
 
   const setEditorMode = useCallback((next) => {
@@ -107,13 +109,14 @@ export function useMarkdownEditor(value, onChange, options = {}) {
 
   const insertAtCursor = useCallback(
     (toInsert, cursorOffset = toInsert.length) => {
+      if (isViewMode) return;
       if (useLive && bodyEditorRef.current?.insertAtCursor) {
         bodyEditorRef.current.insertAtCursor(toInsert, cursorOffset);
         return;
       }
       insertAtCursorPlain(toInsert, cursorOffset);
     },
-    [useLive, insertAtCursorPlain],
+    [isViewMode, useLive, insertAtCursorPlain],
   );
 
   const wrapSelectionPlain = useCallback(
@@ -139,13 +142,14 @@ export function useMarkdownEditor(value, onChange, options = {}) {
 
   const wrapSelection = useCallback(
     (before, after) => {
+      if (isViewMode) return;
       if (useLive && bodyEditorRef.current?.wrapSelection) {
         bodyEditorRef.current.wrapSelection(before, after);
         return;
       }
       wrapSelectionPlain(before, after);
     },
-    [useLive, wrapSelectionPlain],
+    [isViewMode, useLive, wrapSelectionPlain],
   );
 
   const handleKeyDown = useCallback(
@@ -195,13 +199,14 @@ export function useMarkdownEditor(value, onChange, options = {}) {
 
   const runVisualOrMarkdown = useCallback(
     (visualFn, markdownFn) => {
+      if (isViewMode) return;
       if (isVisual && bodyEditorRef.current) {
         visualFn(bodyEditorRef.current);
         return;
       }
       markdownFn();
     },
-    [isVisual],
+    [isViewMode, isVisual],
   );
 
   const toolbarProps = {
@@ -248,6 +253,7 @@ export function useMarkdownEditor(value, onChange, options = {}) {
         () => insertAtCursor(genericTableSnippet()),
       ),
     onInsertCode: () => {
+      if (isViewMode) return;
       if (isVisual) {
         const snippet = codeFenceSnippet();
         insertAtCursor(snippet, codeFenceCursorOffset());
@@ -256,6 +262,7 @@ export function useMarkdownEditor(value, onChange, options = {}) {
       wrapSelection(CODE_FENCE_OPEN, CODE_FENCE_CLOSE);
     },
     onInsertMermaid: () => {
+      if (isViewMode) return;
       if (isVisual) {
         const snippet = mermaidFenceSnippet();
         insertAtCursor(snippet, mermaidFenceCursorOffset());
@@ -265,7 +272,7 @@ export function useMarkdownEditor(value, onChange, options = {}) {
     },
     blockFormatsInTable: isVisual && inTable,
     disabled,
-    editorMode,
+    editorMode: normalizedMode,
     onEditorModeChange: setEditorMode,
   };
 
@@ -293,10 +300,19 @@ export function useMarkdownEditor(value, onChange, options = {}) {
       disabled,
       growWithContent,
       initialHeight,
-      editorMode,
+      editorMode: normalizedMode,
       ...overrides,
     }),
-    [value, onChange, repoSlug, onBlur, disabled, growWithContent, initialHeight, editorMode],
+    [
+      value,
+      onChange,
+      repoSlug,
+      onBlur,
+      disabled,
+      growWithContent,
+      initialHeight,
+      normalizedMode,
+    ],
   );
 
   const getBodyEditorProps = getLiveEditorProps;

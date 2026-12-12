@@ -1,13 +1,5 @@
 import { useRef, useState } from "react";
-import {
-  Ban,
-  Check,
-  CheckCircle2,
-  FlaskConical,
-  Inbox,
-  OctagonAlert,
-  Timer,
-} from "lucide-react";
+import { Check, Inbox } from "lucide-react";
 import ToolbarPopover from "./ToolbarPopover";
 import {
   SORT_DROPDOWN_CONTAINER_CLASS,
@@ -15,26 +7,7 @@ import {
 } from "./SortDropdown";
 import { formatAssigneeShort } from "../utils/formatAssigneeShort";
 import { formatTicketStatusLabel, TICKET_STATUS_OPTIONS } from "../utils/ticketStatus";
-import { RELEASE_STATUS_QUICK_FILTERS } from "../utils/ticketStatusQuickFilter";
-
-const STATUS_ICONS = {
-  Inbox,
-  Timer,
-  FlaskConical,
-  OctagonAlert,
-  CheckCircle2,
-  Ban,
-};
-
-const STATUS_VISUAL = Object.fromEntries(
-  RELEASE_STATUS_QUICK_FILTERS.map((f) => [f.value, f]),
-);
-STATUS_VISUAL.cancelled = {
-  value: "cancelled",
-  label: "Cancelled",
-  icon: "Ban",
-  iconClass: "text-slate-500 dark:text-slate-400",
-};
+import { STATUS_ICONS, STATUS_VISUAL } from "../utils/ticketStatusVisual";
 
 const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
 

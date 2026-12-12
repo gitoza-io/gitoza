@@ -126,7 +126,6 @@ function Review({
     invalidateRunCasesCache,
     mergeCasesIntoRunCache,
   } = useLazyRunBrowse(activeRepoSlug);
-  const [isEditingRunSummary, setIsEditingRunSummary] = useState(false);
   const runCaseListWindowRef = useRef(null);
   const listModeRef = useRef(listMode);
   listModeRef.current = listMode;
@@ -138,7 +137,6 @@ function Review({
   reviewSearchChipsRef.current = reviewSearchChips;
 
   useEffect(() => {
-    if (readOnly) setIsEditingRunSummary(false);
   }, [readOnly]);
 
   const caseDetailKey = selectedCase?.file_path ?? null;
@@ -457,7 +455,6 @@ function Review({
       if (!parsed?.runId) return;
       setSelectedRunId(parsed.runId);
       setSelectedCaseIdInRun(null);
-      setIsEditingRunSummary(false);
     },
     [handleSelectSearchFolder],
   );
@@ -471,10 +468,8 @@ function Review({
       if (parsed.runId !== selectedRunId) {
         setSelectedRunId(parsed.runId);
         setSelectedCaseIdInRun(null);
-        setIsEditingRunSummary(false);
       } else if (parsed.isRunRoot) {
         setSelectedCaseIdInRun(null);
-        setIsEditingRunSummary(false);
       }
       if (runDetailsByRunId[parsed.runId] === undefined) {
         ensureRunHeaderLoaded(parsed.runId);
@@ -1189,8 +1184,6 @@ function Review({
           loading={runDetail === undefined}
           statusBadge={<ApproveStatusBadge status={run.approve_status} entityType="run" />}
           readOnly={readOnly}
-          isEditing={isEditingRunSummary}
-          onToggleEdit={readOnly ? undefined : setIsEditingRunSummary}
           onSaveRun={async (payload) => {
             if (readOnly) return;
             await patchRun(run.run_id, payload, activeRepoSlug);
