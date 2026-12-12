@@ -12,6 +12,8 @@ use crate::AppState;
 
 #[derive(Debug, Clone)]
 pub struct RemoteExecutionRef {
+    /// Folder under `test_results/` (also used as execution id).
+    pub execution_folder: String,
     pub pipeline_name: String,
     pub date_folder: String,
     pub build_id: String,
@@ -195,16 +197,13 @@ fn merge_execution_ref(
     parts: ExecutionPathParts,
     modified_at: Option<String>,
 ) {
-    let exec_id =
-        automation_paths::execution_id(&parts.pipeline_name, &parts.date_folder, &parts.build_id);
-    let remote_prefix = automation_paths::execution_folder_relative(
-        &parts.pipeline_name,
-        &parts.date_folder,
-        &parts.build_id,
-    );
+    let exec_id = automation_paths::execution_id_from_folder(&parts.execution_folder);
+    let remote_prefix =
+        automation_paths::execution_folder_relative_from_folder(&parts.execution_folder);
     let entry = by_exec
         .entry(exec_id)
         .or_insert_with(|| RemoteExecutionRef {
+            execution_folder: parts.execution_folder.clone(),
             pipeline_name: parts.pipeline_name.clone(),
             date_folder: parts.date_folder.clone(),
             build_id: parts.build_id.clone(),

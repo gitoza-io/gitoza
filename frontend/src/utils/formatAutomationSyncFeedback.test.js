@@ -5,7 +5,7 @@ describe("formatAutomationSyncFeedback", () => {
   it("returns neutral message when remote is empty", () => {
     expect(formatAutomationSyncFeedback({ updated: 0, discovered: 0, removed: 0 })).toEqual({
       tone: "neutral",
-      text: "No results on remote yet",
+      text: "No matching runs under test_results — see help in the detail panel",
     });
   });
 

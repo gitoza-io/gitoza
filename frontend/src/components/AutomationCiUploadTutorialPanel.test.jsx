@@ -19,7 +19,7 @@ describe("AutomationCiUploadTutorialPanel", () => {
     expect(html).toContain("Cloud Object Storage (S3-compatible)");
     expect(html).toContain("my-bucket");
     expect(html).toContain(
-      "team-assets/my-repo/test_results/{pipeline}/{date}/{build_id}/junit.xml",
+      "team-assets/my-repo/test_results/{pipeline}/{build_id}/junit.xml",
     );
     expect(html).toContain("aws s3 cp reports/junit.xml");
     expect(html).not.toContain("rclone copy");
@@ -38,7 +38,7 @@ describe("AutomationCiUploadTutorialPanel", () => {
     );
     expect(html).toContain("OneDrive / Dropbox / Google Drive");
     expect(html).toContain("cannot copy files to your computer");
-    expect(html).toContain("my-repo/test_results/{pipeline}/{date}/{build_id}/junit.xml");
+    expect(html).toContain("my-repo/test_results/{pipeline}/{build_id}/junit.xml");
     expect(html).toContain("/Users/me/OneDrive/Assets/my-repo/test_results");
     expect(html).toContain("rclone copy reports/junit.xml");
     expect(html).toContain("RCLONE_REMOTE");

@@ -13,6 +13,7 @@ import DetailPanel from "../components/DetailPanel";
 import DetailPanelEmpty from "../components/DetailPanelEmpty";
 import DetailPanelLoading from "../components/DetailPanelLoading";
 import JunitFileReportPanel from "../components/JunitFileReportPanel";
+import JunitResultsEmptyGuide from "../components/JunitResultsEmptyGuide";
 import JunitResultsPathBar from "../components/JunitResultsPathBar";
 import JunitResultsTree, { expandKeyFor } from "../components/JunitResultsTree";
 import PageMessage from "../components/PageMessage";
@@ -109,6 +110,7 @@ function Automation({
   const [error, setError] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState(null);
+  const [importEmptyGuide, setImportEmptyGuide] = useState(false);
   const [pathPickerOpen, setPathPickerOpen] = useState(false);
   const [pathHistory, setPathHistory] = useState([]);
   const [showHtmlReports, setShowHtmlReports] = useState(() =>
@@ -127,6 +129,7 @@ function Automation({
   useEffect(() => {
     setPathHistory(loadResultsRootHistory(activeRepoSlug));
     setPathPickerOpen(false);
+    setImportEmptyGuide(false);
     setShowHtmlReports(loadShowHtmlReports(activeRepoSlug));
   }, [activeRepoSlug]);
 
@@ -228,10 +231,12 @@ function Automation({
     setError("");
     try {
       const res = await syncAutomationExecutions(activeRepoSlug);
+      const discovered = res?.discovered ?? 0;
+      setImportEmptyGuide(discovered === 0);
       setSyncFeedback(
         formatAutomationSyncFeedback({
           updated: res?.updated ?? 0,
-          discovered: res?.discovered ?? 0,
+          discovered,
           removed: res?.removed ?? 0,
         }),
       );
@@ -242,6 +247,7 @@ function Automation({
       clearOpenFocus();
       await loadRootNodes(activeRepoSlug);
     } catch (err) {
+      setImportEmptyGuide(false);
       setError(getInvokeErrorMessage(err) || "Import from storage failed");
     } finally {
       setSyncing(false);
@@ -361,6 +367,7 @@ function Automation({
       }
       if (node.node_type === "file") {
         const fetchId = ++fileSummaryFetchIdRef.current;
+        setImportEmptyGuide(false);
         setSelection({ kind: "file", path: node.path, name: node.name });
         setDetailLoading(true);
         try {
@@ -457,6 +464,22 @@ function Automation({
         />
       </DetailPanel>
     );
+  } else if (
+    importEmptyGuide &&
+    selection?.kind !== "file" &&
+    selection?.kind !== "html"
+  ) {
+    detailColumn = (
+      <DetailPanel title="Import from Storage Sync" subtitle={resultsRootSubtitle}>
+        <JunitResultsEmptyGuide
+          repoSlug={activeRepoSlug}
+          variant="import"
+          storageSyncConfigured={storageSyncConfigured}
+          onImport={() => void handleImportFromStorage()}
+          onOpenStorageSyncSettings={onOpenStorageSyncSettings}
+        />
+      </DetailPanel>
+    );
   } else if (selection?.kind === "html") {
     const absHtml = absoluteResultsPath(resultsRoot, selection.path);
     detailColumn = (
@@ -517,16 +540,26 @@ function Automation({
         />
       </DetailPanel>
     );
+  } else if (!visibleRootNodes.length) {
+    detailColumn = (
+      <DetailPanel title="Nothing found" subtitle={resultsRootSubtitle}>
+        <JunitResultsEmptyGuide
+          repoSlug={activeRepoSlug}
+          variant="folder"
+          storageSyncConfigured={storageSyncConfigured}
+          onImport={
+            storageSyncConfigured ? () => void handleImportFromStorage() : null
+          }
+          onOpenStorageSyncSettings={onOpenStorageSyncSettings}
+        />
+      </DetailPanel>
+    );
   } else {
     detailColumn = (
       <DetailPanel title="Select a result" subtitle={resultsRootSubtitle}>
         <DetailPanelEmpty
           title="Select a result"
-          description={
-            visibleRootNodes.length
-              ? "Choose a JUnit file from the tree."
-              : "This folder has no JUnit XML files yet. Add reports locally or import from Storage Sync."
-          }
+          description="Choose a JUnit file from the tree."
         />
       </DetailPanel>
     );
@@ -676,7 +709,7 @@ function Automation({
             onCloseOpenedFolder={handleCloseOpenedFolder}
             emptyMessage={
               resultsRoot
-                ? "No JUnit XML files in this folder."
+                ? "Nothing found — CI needs a run folder under test_results (see Help in the detail panel)."
                 : "Open a local folder to browse JUnit results."
             }
           />

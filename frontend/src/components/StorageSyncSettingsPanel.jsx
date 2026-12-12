@@ -14,7 +14,9 @@ import {
   buildAutomationCloudDriveJunitPath,
   buildAutomationUploadPrefix,
 } from "../utils/buildAutomationUploadPrefix";
+import { SUPPORT_URLS } from "../constants/supportLinks";
 import { INPUT_BASE_CLASS, SECONDARY_BUTTON_CLASS } from "../constants/uiRadius";
+import { openExternalUrl } from "../utils/openExternalUrl";
 
 const inputCls = INPUT_BASE_CLASS;
 const secondaryBtnCls = SECONDARY_BUTTON_CLASS;
@@ -288,7 +290,7 @@ export default function StorageSyncSettingsPanel({
   const ciUploadFolderPattern = useMemo(() => {
     const slug = (repoSlug ?? "").trim();
     if (!slug) {
-      return "{workspace_slug}/test_results/{pipeline}/{date}/{build_id}/*.xml";
+      return "{workspace_slug}/test_results/{pipeline}/{build_id}/*.xml";
     }
     if (savedProvider === "local_path") {
       const junitPath = buildAutomationCloudDriveJunitPath(slug);
@@ -807,12 +809,14 @@ export default function StorageSyncSettingsPanel({
           </code>
         </p>
         <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          Then open <strong>Test Results</strong> and use the cloud-download toolbar icon to import.
-          CI snippets:{" "}
-          <code className="rounded-ui bg-slate-200 px-1 py-0.5 text-xs dark:bg-slate-800">
-            docs/arch/automation/README-ci-upload.md
-          </code>
-          .
+          Then open <strong>Test Results</strong> and use the cloud-download toolbar icon to import.{" "}
+          <button
+            type="button"
+            className="font-medium text-ink underline decoration-slate-300 underline-offset-2 hover:decoration-slate-500 dark:text-slate-100 dark:decoration-slate-600"
+            onClick={() => openExternalUrl(SUPPORT_URLS.testResultsCi).catch(() => {})}
+          >
+            CI upload help
+          </button>
         </p>
       </div>
 

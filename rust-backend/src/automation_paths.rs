@@ -4,24 +4,42 @@ use crate::project_sync_config::ProjectSyncConfig;
 
 pub const TEST_RESULTS_SUBFOLDER: &str = "test_results";
 
+/// Relative path under repo storage root: `test_results/{execution_folder}/`.
+pub fn execution_folder_relative_from_folder(execution_folder: &str) -> String {
+    let folder = execution_folder.trim().trim_matches('/');
+    format!("{TEST_RESULTS_SUBFOLDER}/{folder}/")
+}
+
+/// Stable execution id used as SQLite primary key (= folder under `test_results/`).
+pub fn execution_id_from_folder(execution_folder: &str) -> String {
+    execution_folder.trim().trim_matches('/').to_string()
+}
+
 /// Relative path under repo storage root: `test_results/{pipeline}/{date}/{build_id}/`.
+/// Skips empty date segments so `{pipeline}/{build_id}` stays clean.
 pub fn execution_folder_relative(pipeline: &str, date_folder: &str, build_id: &str) -> String {
-    format!(
-        "{TEST_RESULTS_SUBFOLDER}/{}/{}/{}/",
-        sanitize_path_segment(pipeline),
-        sanitize_path_segment(date_folder),
-        sanitize_path_segment(build_id)
-    )
+    execution_folder_relative_from_folder(&execution_id(pipeline, date_folder, build_id))
 }
 
 /// Stable execution id used as SQLite primary key.
+/// Empty `date_folder` is omitted. When pipeline equals build and date is empty, a single segment.
 pub fn execution_id(pipeline: &str, date_folder: &str, build_id: &str) -> String {
-    format!(
-        "{}/{}/{}",
-        sanitize_path_segment(pipeline),
-        sanitize_path_segment(date_folder),
-        sanitize_path_segment(build_id)
-    )
+    let pipeline = sanitize_path_segment(pipeline);
+    let date = sanitize_path_segment(date_folder);
+    let build = sanitize_path_segment(build_id);
+    if date.is_empty() {
+        if pipeline.is_empty() {
+            return build;
+        }
+        if build.is_empty() || build == pipeline {
+            return pipeline;
+        }
+        return format!("{pipeline}/{build}");
+    }
+    if build.is_empty() {
+        return format!("{pipeline}/{date}");
+    }
+    format!("{pipeline}/{date}/{build}")
 }
 
 /// Relative object path under `{repo_slug}/`: `test_results/.../junit.xml`.
@@ -125,27 +143,48 @@ pub fn sanitize_path_segment(segment: &str) -> String {
         .join("_")
 }
 
-/// Parse `test_results/{pipeline}/{date}/{build_id}/{file}` from a relative path.
+/// Parse `test_results/{execution_folder…}/{file}` from a relative path.
+///
+/// Requires at least one directory under `test_results/` (flat `test_results/junit.xml` is rejected).
+/// - 1 folder: `pipeline` = `build_id` = that folder
+/// - 2 folders: `pipeline` / `build_id`
+/// - 3+ folders: `pipeline` / `date` / … / `build_id` (last segment)
 pub fn parse_execution_file_relative(relative: &str) -> Option<ExecutionPathParts> {
     let rel = relative.trim().trim_start_matches('/');
     let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
-    if parts.len() < 5 || parts[0] != TEST_RESULTS_SUBFOLDER {
+    // test_results + ≥1 folder + file
+    if parts.len() < 3 || parts[0] != TEST_RESULTS_SUBFOLDER {
         return None;
     }
-    let file_name = parts[4..].join("/");
+    let file_name = parts[parts.len() - 1].to_string();
     if file_name.is_empty() {
         return None;
     }
+    let folder_parts = &parts[1..parts.len() - 1];
+    if folder_parts.is_empty() {
+        return None;
+    }
+    let execution_folder = folder_parts.join("/");
+    let pipeline_name = folder_parts[0].to_string();
+    let build_id = folder_parts[folder_parts.len() - 1].to_string();
+    let date_folder = if folder_parts.len() >= 3 {
+        folder_parts[1].to_string()
+    } else {
+        String::new()
+    };
     Some(ExecutionPathParts {
-        pipeline_name: parts[1].to_string(),
-        date_folder: parts[2].to_string(),
-        build_id: parts[3].to_string(),
+        execution_folder,
+        pipeline_name,
+        date_folder,
+        build_id,
         file_name,
     })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExecutionPathParts {
+    /// Folder path under `test_results/` (execution id / remote prefix body).
+    pub execution_folder: String,
     pub pipeline_name: String,
     pub date_folder: String,
     pub build_id: String,
@@ -165,6 +204,12 @@ mod tests {
         assert_eq!(
             execution_folder_relative("nightly-api", "2024-06-01", "42"),
             "test_results/nightly-api/2024-06-01/42/"
+        );
+        assert_eq!(execution_id("pr-checks", "", "12345"), "pr-checks/12345");
+        assert_eq!(execution_id("run-987", "", "run-987"), "run-987");
+        assert_eq!(
+            execution_folder_relative("run-987", "", "run-987"),
+            "test_results/run-987/"
         );
     }
 
@@ -186,14 +231,51 @@ mod tests {
     }
 
     #[test]
-    fn parse_execution_file_relative_valid() {
+    fn parse_execution_file_relative_legacy_four_level() {
         let parsed = parse_execution_file_relative(
             "test_results/nightly/2024-01-01/build-1/junit-integration.xml",
         )
         .unwrap();
+        assert_eq!(parsed.execution_folder, "nightly/2024-01-01/build-1");
         assert_eq!(parsed.pipeline_name, "nightly");
+        assert_eq!(parsed.date_folder, "2024-01-01");
         assert_eq!(parsed.build_id, "build-1");
         assert_eq!(parsed.file_name, "junit-integration.xml");
+    }
+
+    #[test]
+    fn parse_execution_file_relative_single_folder() {
+        let parsed = parse_execution_file_relative("test_results/run-987/junit.xml").unwrap();
+        assert_eq!(parsed.execution_folder, "run-987");
+        assert_eq!(parsed.pipeline_name, "run-987");
+        assert_eq!(parsed.date_folder, "");
+        assert_eq!(parsed.build_id, "run-987");
+        assert_eq!(parsed.file_name, "junit.xml");
+        assert_eq!(
+            execution_id_from_folder(&parsed.execution_folder),
+            "run-987"
+        );
+        assert_eq!(
+            execution_folder_relative_from_folder(&parsed.execution_folder),
+            "test_results/run-987/"
+        );
+    }
+
+    #[test]
+    fn parse_execution_file_relative_two_folder() {
+        let parsed =
+            parse_execution_file_relative("test_results/pr-checks/12345/junit.xml").unwrap();
+        assert_eq!(parsed.execution_folder, "pr-checks/12345");
+        assert_eq!(parsed.pipeline_name, "pr-checks");
+        assert_eq!(parsed.date_folder, "");
+        assert_eq!(parsed.build_id, "12345");
+        assert_eq!(parsed.file_name, "junit.xml");
+    }
+
+    #[test]
+    fn parse_execution_file_relative_rejects_flat_file() {
+        assert!(parse_execution_file_relative("test_results/junit.xml").is_none());
+        assert!(parse_execution_file_relative("other/run/junit.xml").is_none());
     }
 
     #[test]
@@ -206,6 +288,10 @@ mod tests {
         assert_eq!(
             cache_relative_path_for_junit("nightly-api/2026-06-24/42", "junit.xml"),
             "nightly-api/2026-06-24/42/junit.xml"
+        );
+        assert_eq!(
+            cache_relative_path_for_junit("run-987", "junit.xml"),
+            "run-987/junit.xml"
         );
     }
 }
