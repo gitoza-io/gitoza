@@ -71,8 +71,8 @@ function TicketListRowMeta({
   const Icon = STATUS_ICONS[visual.icon] || Inbox;
   const statusLabel = formatTicketStatusLabel(statusKey) || "Open";
   const assignee = String(assignedTo ?? "").trim();
-  const assigneeShort = formatAssigneeShort(assignee);
   const isUnassigned = !assignee;
+  const assigneeShort = isUnassigned ? "" : formatAssigneeShort(assignee);
   const canChange = typeof onStatusChange === "function" && !disabled && !busy;
 
   const handleSelect = async (next) => {
@@ -91,16 +91,17 @@ function TicketListRowMeta({
 
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      {/* Assignee is display-only — clicks bubble so the ticket row selects. */}
-      <span
-        className={`${ASSIGNEE_CHIP_CLASS} ${
-          isUnassigned
-            ? "border-slate-200/90 bg-slate-50 text-slate-500 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-400"
-            : "border-slate-200/90 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
-        }`}
-      >
-        {assigneeShort}
-      </span>
+      {/* Assignee is display-only — clicks bubble so the ticket row selects.
+          Unassigned: invisible spacer (same width) so status icons stay aligned. */}
+      {isUnassigned ? (
+        <span className="inline-flex h-6 w-[5.25rem] shrink-0" aria-hidden />
+      ) : (
+        <span
+          className={`${ASSIGNEE_CHIP_CLASS} border-slate-200/90 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100`}
+        >
+          {assigneeShort}
+        </span>
+      )}
       <div
         className="relative shrink-0"
         ref={triggerRef}
