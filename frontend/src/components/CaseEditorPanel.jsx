@@ -791,6 +791,7 @@ function CaseEditorPanel({
             suggestions={allUsernames ?? []}
             placeholder="Unassigned"
             onBlur={close}
+            embedded
           />
         )}
       </MetadataInlineEditChip>
@@ -844,6 +845,7 @@ function CaseEditorPanel({
               onChange={setRequirementIds}
               repoSlug={repoSlug}
               disabled={editorLocked}
+              embedded
             />
           )}
         </MetadataLinkEditChip>
@@ -878,6 +880,7 @@ function CaseEditorPanel({
             onChange={handleTagsChange}
             options={persistedTags}
             disabled={editorLocked}
+            embedded
           />
         </MetadataInlineEditChip>
       ) : null}

@@ -502,6 +502,7 @@ function WikiEditorPanel({
             onChange={handleTagsChange}
             options={persistedTags}
             disabled={readOnly}
+            embedded
           />
         </MetadataInlineEditChip>
       ) : null}

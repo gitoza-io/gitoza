@@ -439,13 +439,13 @@ function RunSummaryPanel({
             }}
             suggestions={allUsernames ?? []}
             placeholder="Default for cases in this run"
+            embedded
           />
         )}
       </MetadataInlineEditChip>
       {showRelease ? (
         <MetadataLinkEditChip
           label="Release"
-          className="min-w-[9rem]"
           hasValue={hasRelease}
           emptyDisplay="add"
           editing={editingField === "release" ? true : undefined}
@@ -469,6 +469,7 @@ function RunSummaryPanel({
                 close();
               }}
               repoSlug={repoSlug}
+              embedded
             />
           )}
         </MetadataLinkEditChip>
@@ -497,7 +498,7 @@ function RunSummaryPanel({
             </div>
           }
         >
-          <div className="min-w-[14rem] space-y-1">
+          <div className="w-full space-y-1">
             <button
               type="button"
               onClick={handleAddFromCases}
@@ -510,6 +511,7 @@ function RunSummaryPanel({
               value={localRequirementIds}
               onChange={(ids) => setLocalRequirementIds(normalizeRequirementIds(ids))}
               repoSlug={repoSlug}
+              embedded
             />
           </div>
         </MetadataLinkEditChip>

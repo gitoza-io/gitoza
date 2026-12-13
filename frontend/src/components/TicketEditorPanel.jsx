@@ -642,13 +642,13 @@ function TicketEditorPanel({
             suggestions={allUsernames ?? []}
             placeholder="Unassigned"
             onBlur={close}
+            embedded
           />
         )}
       </MetadataInlineEditChip>
       {showRelease ? (
         <MetadataLinkEditChip
           label="Release"
-          className="min-w-[9rem]"
           hasValue={hasRelease}
           emptyDisplay="add"
           editing={editingField === "release" ? true : undefined}
@@ -673,6 +673,7 @@ function TicketEditorPanel({
               }}
               repoSlug={repoSlug}
               project={ticketProject}
+              embedded
             />
           )}
         </MetadataLinkEditChip>
@@ -680,7 +681,6 @@ function TicketEditorPanel({
       {showParent ? (
         <MetadataLinkEditChip
           label="Parent"
-          className="min-w-[9rem]"
           hasValue={hasParent}
           emptyDisplay="add"
           editing={editingField === "parent" ? true : undefined}
@@ -705,6 +705,7 @@ function TicketEditorPanel({
               }}
               repoSlug={repoSlug}
               excludeTicketId={ticketId}
+              embedded
             />
           )}
         </MetadataLinkEditChip>
@@ -733,7 +734,12 @@ function TicketEditorPanel({
             if (!next && editingField === "tags") setEditingField(null);
           }}
         >
-          <TagsInput value={displayTags} onChange={handleTagsChange} options={persistedTags} />
+          <TagsInput
+            value={displayTags}
+            onChange={handleTagsChange}
+            options={persistedTags}
+            embedded
+          />
         </MetadataInlineEditChip>
       ) : null}
       {showCustomStrip ? (

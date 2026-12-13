@@ -7,6 +7,9 @@ import {
 } from "../constants/assignee";
 import Tooltip from "./Tooltip";
 
+const ASSIGNEE_SUGGESTION_LIST_CLS =
+  "max-h-40 w-full overflow-y-auto rounded border border-slate-200 bg-white py-1 shadow-sm dark:border-slate-600 dark:bg-slate-900";
+
 /**
  * Single-value assignee field with username suggestions (tag-style dropdown).
  */
@@ -24,6 +27,8 @@ export default function AssigneeInput({
   onBlur: onBlurProp,
   clearVariant = "clear",
   clearLabel,
+  /** When true, suggestions render under the input (metadata popover); no portal. */
+  embedded = false,
 }) {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -62,7 +67,7 @@ export default function AssigneeInput({
   const clearVisible = showClear ?? Boolean(value);
 
   const updateDropdownPosition = useCallback(() => {
-    if (!anchorRef.current) return;
+    if (embedded || !anchorRef.current) return;
     const rect = anchorRef.current.getBoundingClientRect();
     setDropdownStyle({
       position: "fixed",
@@ -71,10 +76,10 @@ export default function AssigneeInput({
       width: "12rem",
       zIndex: 50,
     });
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
-    if (!showDropdown) {
+    if (embedded || !showDropdown) {
       setDropdownStyle(null);
       return;
     }
@@ -85,7 +90,7 @@ export default function AssigneeInput({
       window.removeEventListener("resize", updateDropdownPosition);
       window.removeEventListener("scroll", updateDropdownPosition, true);
     };
-  }, [showDropdown, updateDropdownPosition]);
+  }, [embedded, showDropdown, updateDropdownPosition]);
 
   const pick = useCallback(
     (name) => {
@@ -123,12 +128,12 @@ export default function AssigneeInput({
     </button>
   );
 
-  const dropdown = showDropdown && dropdownStyle ? (
+  const suggestionList = showDropdown ? (
     <ul
-      data-gitoza-floating
-      className="max-h-40 overflow-y-auto rounded border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-600 dark:bg-slate-900"
-      style={{ ...dropdownStyle, zIndex: 60 }}
+      className={`${ASSIGNEE_SUGGESTION_LIST_CLS} ${embedded ? "mt-1.5" : ""}`}
+      style={embedded ? undefined : { ...dropdownStyle, zIndex: 60 }}
       role="listbox"
+      {...(embedded ? {} : { "data-gitoza-floating": true })}
     >
       {dropdownItems.map((item) => (
         <li key={item.key}>
@@ -146,7 +151,7 @@ export default function AssigneeInput({
   ) : null;
 
   return (
-    <div ref={anchorRef} className={`relative ${className}`}>
+    <div ref={anchorRef} className={`relative ${embedded ? "w-full" : ""} ${className}`.trim()}>
       <div className="flex items-center gap-1.5">
         <User className="h-3 w-3 shrink-0 text-slate-400 dark:text-slate-500" aria-hidden />
         <input
@@ -171,7 +176,9 @@ export default function AssigneeInput({
           }}
           disabled={disabled}
           placeholder={placeholder}
-          className={`box-border h-8 min-h-[2rem] w-32 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 placeholder:text-slate-300 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:border-indigo-500 dark:focus:ring-indigo-500 ${inputClassName}`.trim()}
+          className={`box-border h-8 min-h-[2rem] rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 placeholder:text-slate-300 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-600 dark:focus:border-indigo-500 dark:focus:ring-indigo-500 ${
+            embedded ? "w-full min-w-0 flex-1" : "w-32"
+          } ${inputClassName}`.trim()}
           aria-autocomplete="list"
           role="combobox"
           aria-expanded={showDropdown}
@@ -186,7 +193,11 @@ export default function AssigneeInput({
           )
         ) : null}
       </div>
-      {dropdown ? createPortal(dropdown, document.body) : null}
+      {embedded
+        ? suggestionList
+        : suggestionList && dropdownStyle
+          ? createPortal(suggestionList, document.body)
+          : null}
     </div>
   );
 }

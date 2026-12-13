@@ -40,9 +40,9 @@ export const METADATA_EDIT_INPUT_CLS =
 
 export const METADATA_EDIT_INPUT_DEFAULT_CLS = "text-slate-900 dark:text-slate-100";
 
-/** Panel chrome for metadata search/edit popovers. */
+/** Panel chrome for metadata search/edit popovers (one column: search + list). */
 export const METADATA_POPOVER_PANEL_CLS =
-  `${SORT_DROPDOWN_CONTAINER_CLASS} min-w-[14rem] max-w-[20rem] p-2`;
+  `${SORT_DROPDOWN_CONTAINER_CLASS} w-72 max-w-[20rem] p-2`;
 
 const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
 
@@ -500,11 +500,11 @@ export function MetadataLinkEditChip({
           : editing
             ? `${METADATA_CHIP_EDITING_CLS} group/meta`
             : `${METADATA_CHIP_CLS} group/meta`
-      } ${className}`.trim()}
+      } w-auto self-start ${className}`.trim()}
     >
       <span className={METADATA_LABEL_CLS}>{label}</span>
-      <div className={`${METADATA_VALUE_SLOT_CLS} gap-1`}>
-        <div className="min-w-0 flex-1">
+      <div className="inline-flex w-fit max-w-full items-center gap-1">
+        <div className="min-w-0 max-w-full">
           {hasValue ? (
             linkContent
           ) : (

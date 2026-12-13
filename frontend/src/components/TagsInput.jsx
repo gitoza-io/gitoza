@@ -3,8 +3,12 @@ import { createPortal } from "react-dom";
 import { getTagColorClass } from "../utils/tagColor";
 import { TagOptionRow } from "./TagBadge";
 
+const TAGS_SUGGESTION_LIST_CLS =
+  "max-h-40 w-full overflow-y-auto rounded-ui border border-slate-200 bg-white text-xs shadow-sm dark:border-slate-600 dark:bg-slate-900";
+
 /**
  * Multi-tag chip input with suggestion dropdown portaled above editors / overflow.
+ * Pass `embedded` inside metadata popovers so the list sits under the field (same width).
  */
 export default function TagsInput({
   value = [],
@@ -14,6 +18,8 @@ export default function TagsInput({
   className = "",
   placeholderEmpty = "Add tags…",
   placeholderMore = "Type and press Enter",
+  /** When true, suggestions render under the input (metadata popover); no portal. */
+  embedded = false,
 }) {
   const [tagInput, setTagInput] = useState("");
   const anchorRef = useRef(null);
@@ -38,7 +44,7 @@ export default function TagsInput({
   const showDropdown = !disabled && suggestedTags.length > 0;
 
   const updateDropdownPosition = useCallback(() => {
-    if (!anchorRef.current) return;
+    if (embedded || !anchorRef.current) return;
     const rect = anchorRef.current.getBoundingClientRect();
     setDropdownStyle({
       position: "fixed",
@@ -47,10 +53,10 @@ export default function TagsInput({
       width: Math.max(rect.width, 12 * 16),
       zIndex: 50,
     });
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
-    if (!showDropdown) {
+    if (embedded || !showDropdown) {
       setDropdownStyle(null);
       return undefined;
     }
@@ -61,7 +67,7 @@ export default function TagsInput({
       window.removeEventListener("resize", updateDropdownPosition);
       window.removeEventListener("scroll", updateDropdownPosition, true);
     };
-  }, [showDropdown, updateDropdownPosition, suggestedTags.length, tagInput, selected.length]);
+  }, [embedded, showDropdown, updateDropdownPosition, suggestedTags.length, tagInput, selected.length]);
 
   const addTag = useCallback(
     (raw) => {
@@ -84,30 +90,32 @@ export default function TagsInput({
     [onChange, selected],
   );
 
-  const dropdown =
-    showDropdown && dropdownStyle ? (
-      <ul
-        data-gitoza-floating
-        className="max-h-40 overflow-y-auto rounded-ui border border-slate-200 bg-white text-xs shadow-lg dark:border-slate-600 dark:bg-slate-900"
-        style={{ ...dropdownStyle, zIndex: 60 }}
-        role="listbox"
-      >
-        {suggestedTags.map((tag) => (
-          <li key={tag}>
-            <TagOptionRow
-              tag={tag}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                addTag(tag);
-              }}
-            />
-          </li>
-        ))}
-      </ul>
-    ) : null;
+  const suggestionList = showDropdown ? (
+    <ul
+      className={`${TAGS_SUGGESTION_LIST_CLS} ${embedded ? "mt-1.5" : ""}`}
+      style={embedded ? undefined : { ...dropdownStyle, zIndex: 60 }}
+      role="listbox"
+      {...(embedded ? {} : { "data-gitoza-floating": true })}
+    >
+      {suggestedTags.map((tag) => (
+        <li key={tag}>
+          <TagOptionRow
+            tag={tag}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              addTag(tag);
+            }}
+          />
+        </li>
+      ))}
+    </ul>
+  ) : null;
 
   return (
-    <div className={`relative min-w-[12rem] ${className}`.trim()} ref={anchorRef}>
+    <div
+      className={`relative ${embedded ? "w-full min-w-0" : "min-w-[12rem]"} ${className}`.trim()}
+      ref={anchorRef}
+    >
       <div className="flex min-h-[2rem] flex-wrap items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-500 dark:bg-slate-950">
         {selected.map((tag) => (
           <span
@@ -145,7 +153,11 @@ export default function TagsInput({
           className="min-w-[6rem] flex-1 border-0 bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400 disabled:opacity-40 dark:text-slate-200 dark:placeholder:text-slate-500"
         />
       </div>
-      {dropdown ? createPortal(dropdown, document.body) : null}
+      {embedded
+        ? suggestionList
+        : suggestionList && dropdownStyle
+          ? createPortal(suggestionList, document.body)
+          : null}
     </div>
   );
 }
