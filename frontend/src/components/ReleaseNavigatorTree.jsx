@@ -20,9 +20,13 @@ import {
   sidebarTreeEmptyBlockClass,
   sidebarTreePlaceholderClass,
   getTreePaddingLeft,
-  TREE_ROW_CONTENT_GAP,
+  COMPACT_TREE_PADDING_PER_LEVEL,
+  COMPACT_TREE_ROW_CONTENT_GAP,
   TreeRowGuides,
 } from "./SidebarSection";
+
+const RELEASE_TREE_PADDING_PER_LEVEL = COMPACT_TREE_PADDING_PER_LEVEL;
+const RELEASE_TREE_CONTENT_GAP = COMPACT_TREE_ROW_CONTENT_GAP;
 
 function ReleaseNavigatorTreeInner({
   projects = [],
@@ -401,10 +405,10 @@ function ProjectTreeBranch({
             <li>
               <div className="flex min-w-0 flex-col">
                 <div className="flex min-w-0">
-                  <TreeRowGuides level={level + 1} />
+                  <TreeRowGuides level={level + 1} paddingPerLevel={RELEASE_TREE_PADDING_PER_LEVEL} />
                   <div
                     className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5"
-                    style={{ paddingLeft: `${TREE_ROW_CONTENT_GAP}px` }}
+                    style={{ paddingLeft: `${RELEASE_TREE_CONTENT_GAP}px` }}
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <Rocket className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" aria-hidden />
@@ -433,7 +437,9 @@ function ProjectTreeBranch({
           {isProjectExpanded && !childrenLoaded && !showCreateRow && (
             <li
               className={`${sidebarTreePlaceholderClass} text-center`}
-              style={{ paddingLeft: `${getTreePaddingLeft(level + 1) + TREE_ROW_CONTENT_GAP}px` }}
+              style={{
+                paddingLeft: `${getTreePaddingLeft(level + 1, RELEASE_TREE_PADDING_PER_LEVEL) + RELEASE_TREE_CONTENT_GAP}px`,
+              }}
             >
               Loading…
             </li>
@@ -559,7 +565,9 @@ function ReleaseTreeBranch({
           {(!ticketsKnownLoaded || loading) && tickets.length === 0 && (
             <li
               className={`${sidebarTreePlaceholderClass} text-center`}
-              style={{ paddingLeft: `${getTreePaddingLeft(level + 1) + TREE_ROW_CONTENT_GAP}px` }}
+              style={{
+                paddingLeft: `${getTreePaddingLeft(level + 1, RELEASE_TREE_PADDING_PER_LEVEL) + RELEASE_TREE_CONTENT_GAP}px`,
+              }}
             >
               Loading…
             </li>

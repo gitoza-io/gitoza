@@ -7,7 +7,10 @@ import HiddenViewBanner from "../components/HiddenViewBanner";
 import { useRefetchWhenActive } from "../components/PersistentView";
 import SearchToggleButton from "../components/SearchToggleButton";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
-import SidebarSection from "../components/SidebarSection";
+import SidebarSection, {
+  COMPACT_TREE_PADDING_PER_LEVEL,
+  COMPACT_TREE_ROW_CONTENT_GAP,
+} from "../components/SidebarSection";
 import TitleBarAddButton from "../components/TitleBarAddButton";
 import Tooltip from "../components/Tooltip";
 import TreeToolbar from "../components/TreeToolbar";
@@ -1084,6 +1087,8 @@ function WikiPage({
           pinningEnabled={false}
           showCaseId={false}
           caseRowIcon={<WikiPageIcon />}
+          treePaddingPerLevel={COMPACT_TREE_PADDING_PER_LEVEL}
+          treeContentGap={COMPACT_TREE_ROW_CONTENT_GAP}
         />
       </TreeScrollContainer>
     </TreeAreaHoverProvider>

@@ -13,7 +13,7 @@ const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
 
 /** Fixed assignee chip (display only); taller to match two-line rows, text centered. */
 const ASSIGNEE_CHIP_CLASS =
-  "inline-flex h-6 w-[5.25rem] shrink-0 items-center justify-center truncate rounded-ui border px-1.5 text-xs font-medium leading-none";
+  "inline-flex h-6 w-[4.25rem] shrink-0 items-center justify-center truncate rounded-ui border px-1 text-xs font-medium leading-none";
 
 const STATUS_BTN_CLASS =
   "inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-ui border transition duration-150 ease-out hover:scale-105 disabled:pointer-events-none disabled:opacity-50";
