@@ -350,6 +350,25 @@ body {
   animation: drawer-slidein 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Markdown toolbar: collapse format tools + flavor in view, expand in edit */
+.md-toolbar-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 180ms ease;
+}
+.md-toolbar-drawer[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.md-toolbar-drawer-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .md-toolbar-drawer {
+    transition: none;
+  }
+}
+
 /* Thin, modern scrollbar for main content and test list */
 .main-content-scroll {
   scrollbar-width: thin;

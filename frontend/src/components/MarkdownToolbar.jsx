@@ -1,12 +1,14 @@
 import {
   Bold,
   Code2,
+  Eye,
   Heading,
   Image,
   Link2,
   List,
   ListOrdered,
   ListTodo,
+  Pencil,
   Table2,
   Workflow,
 } from "lucide-react";
@@ -16,11 +18,11 @@ import { MARKDOWN_EDITOR_MODES } from "../utils/markdownSmartPaste";
 const btnCls =
   "rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300";
 
-const modeBtnBase =
-  "rounded px-2 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-40";
-const modeBtnIdle =
+const flavorBtnBase =
+  "rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-40";
+const flavorBtnIdle =
   "text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-300";
-const modeBtnActive =
+const flavorBtnActive =
   "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300";
 
 const BLOCKED_IN_TABLE_LABEL = "Not supported inside tables";
@@ -37,6 +39,7 @@ function ToolbarIconTip({ label, children }) {
   );
 }
 
+/** Compact Normal/Markdown flush with the tool cluster (not a far-right island). */
 function EditFlavorToggle({ editFlavor, onEditFlavorChange, disabled }) {
   if (typeof onEditFlavorChange !== "function") return null;
   const flavor =
@@ -45,7 +48,7 @@ function EditFlavorToggle({ editFlavor, onEditFlavorChange, disabled }) {
       : MARKDOWN_EDITOR_MODES.normal;
   return (
     <div
-      className="flex shrink-0 items-center gap-0.5 rounded-md border border-slate-200 p-0.5 dark:border-slate-600"
+      className="flex shrink-0 items-center gap-0.5"
       role="group"
       aria-label="Edit format"
     >
@@ -54,8 +57,8 @@ function EditFlavorToggle({ editFlavor, onEditFlavorChange, disabled }) {
           type="button"
           onClick={() => onEditFlavorChange(MARKDOWN_EDITOR_MODES.normal)}
           disabled={disabled}
-          className={`${modeBtnBase} ${
-            flavor === MARKDOWN_EDITOR_MODES.normal ? modeBtnActive : modeBtnIdle
+          className={`${flavorBtnBase} ${
+            flavor === MARKDOWN_EDITOR_MODES.normal ? flavorBtnActive : flavorBtnIdle
           }`}
           aria-pressed={flavor === MARKDOWN_EDITOR_MODES.normal}
         >
@@ -67,8 +70,8 @@ function EditFlavorToggle({ editFlavor, onEditFlavorChange, disabled }) {
           type="button"
           onClick={() => onEditFlavorChange(MARKDOWN_EDITOR_MODES.markdown)}
           disabled={disabled}
-          className={`${modeBtnBase} ${
-            flavor === MARKDOWN_EDITOR_MODES.markdown ? modeBtnActive : modeBtnIdle
+          className={`${flavorBtnBase} ${
+            flavor === MARKDOWN_EDITOR_MODES.markdown ? flavorBtnActive : flavorBtnIdle
           }`}
           aria-pressed={flavor === MARKDOWN_EDITOR_MODES.markdown}
         >
@@ -80,8 +83,7 @@ function EditFlavorToggle({ editFlavor, onEditFlavorChange, disabled }) {
 }
 
 /**
- * Reusable Markdown format toolbar (Bold, Heading, lists, Table, …).
- * View mode is owned by MarkdownEditorChrome — returns null when viewing.
+ * Unified markdown toolbar: leading View/Edit, collapsing format tools + flavor.
  */
 export default function MarkdownToolbar({
   onBold,
@@ -108,25 +110,30 @@ export default function MarkdownToolbar({
   editorMode = MARKDOWN_EDITOR_MODES.view,
   editFlavor = MARKDOWN_EDITOR_MODES.normal,
   onEditFlavorChange = null,
+  isViewMode: isViewModeProp = null,
+  onToggleViewEdit = null,
+  showViewEditToggle = true,
 }) {
-  if (editorMode === MARKDOWN_EDITOR_MODES.view) return null;
+  const isViewMode =
+    typeof isViewModeProp === "boolean"
+      ? isViewModeProp
+      : editorMode === MARKDOWN_EDITOR_MODES.view;
+  const toolsOpen = !isViewMode;
 
   const flavor =
     editFlavor === MARKDOWN_EDITOR_MODES.markdown
       ? MARKDOWN_EDITOR_MODES.markdown
       : MARKDOWN_EDITOR_MODES.normal;
 
-  const flavorToggle = (
-    <EditFlavorToggle
-      editFlavor={flavor}
-      onEditFlavorChange={onEditFlavorChange}
-      disabled={disabled}
-    />
-  );
-
   const blockInTable = Boolean(blockFormatsInTable);
   const blockFmtDisabled = disabled || blockInTable;
   const headingListTip = blockInTable ? BLOCKED_IN_TABLE_LABEL : null;
+
+  const toggleLabel = isViewMode ? "Edit body" : "View body";
+  const ToggleIcon = isViewMode ? Pencil : Eye;
+  const toggleVisibilityCls = isViewMode
+    ? "opacity-40 group-hover/mdchrome:opacity-100 group-focus-within/mdchrome:opacity-100 focus-visible:opacity-100"
+    : "opacity-100";
 
   const imageBtn = onInsertImage ? (
     <button
@@ -206,97 +213,133 @@ export default function MarkdownToolbar({
       </ToolbarIconTip>
     ) : null;
 
+  const showLeadingToggle =
+    showViewEditToggle && typeof onToggleViewEdit === "function";
+
   return (
     <div
       className={`flex items-center gap-0.5 border-b border-slate-200 bg-white pb-1 dark:border-slate-700 dark:bg-slate-900 ${className}`}
     >
-      <ToolbarIconTip label="Bold">
-        <button
-          type="button"
-          onClick={onBold}
-          disabled={disabled}
-          className={btnCls}
-          aria-label="Bold"
-        >
-          <Bold className="h-3.5 w-3.5" />
-        </button>
-      </ToolbarIconTip>
-      <ToolbarIconTip label={headingListTip || "Heading"}>
-        <button
-          type="button"
-          onClick={onHeading}
-          disabled={blockFmtDisabled}
-          className={btnCls}
-          aria-label="Heading"
-        >
-          <Heading className="h-3.5 w-3.5" />
-        </button>
-      </ToolbarIconTip>
-      <ToolbarIconTip label={headingListTip || "Bullet list"}>
-        <button
-          type="button"
-          onClick={onBulletList}
-          disabled={blockFmtDisabled}
-          className={btnCls}
-          aria-label="Bullet list"
-        >
-          <List className="h-3.5 w-3.5" />
-        </button>
-      </ToolbarIconTip>
-      <ToolbarIconTip label={headingListTip || "Numbered list"}>
-        <button
-          type="button"
-          onClick={onNumberedList}
-          disabled={blockFmtDisabled}
-          className={btnCls}
-          aria-label="Numbered list"
-        >
-          <ListOrdered className="h-3.5 w-3.5" />
-        </button>
-      </ToolbarIconTip>
-      <ToolbarIconTip label={headingListTip || "Checklist"}>
-        <button
-          type="button"
-          onClick={onChecklist}
-          disabled={blockFmtDisabled}
-          className={btnCls}
-          aria-label="Checklist"
-        >
-          <ListTodo className="h-3.5 w-3.5" />
-        </button>
-      </ToolbarIconTip>
-      {tableBtn}
-      {codeBtn}
-      {mermaidBtn}
-      {linkBtn}
-      {imageBtn ? (
-        <div className="inline-flex items-center gap-1">
-          <ToolbarIconTip
-            label={
-              imageSyncBlocked && imageTooltip
-                ? imageTooltip
-                : "Insert image"
-            }
+      {showLeadingToggle ? (
+        <ToolbarIconTip label={toggleLabel}>
+          <button
+            type="button"
+            onClick={onToggleViewEdit}
+            disabled={disabled}
+            aria-label={toggleLabel}
+            className={`${btnCls} ${toggleVisibilityCls} transition-opacity`}
           >
-            {imageBtn}
-          </ToolbarIconTip>
-          {imageSyncBlocked && onImageConfigureClick ? (
-            <button
-              type="button"
-              onClick={onImageConfigureClick}
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
+            <ToggleIcon className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </ToolbarIconTip>
+      ) : null}
+
+      <div
+        className="md-toolbar-drawer min-w-0 flex-1"
+        data-open={toolsOpen ? "true" : "false"}
+        aria-hidden={!toolsOpen}
+      >
+        <div className={`md-toolbar-drawer-inner ${toolsOpen ? "" : "pointer-events-none"}`.trim()}>
+          <div className="flex min-w-0 items-center gap-0.5">
+            <ToolbarIconTip label="Bold">
+              <button
+                type="button"
+                onClick={onBold}
+                disabled={disabled}
+                className={btnCls}
+                aria-label="Bold"
+              >
+                <Bold className="h-3.5 w-3.5" />
+              </button>
+            </ToolbarIconTip>
+            <ToolbarIconTip label={headingListTip || "Heading"}>
+              <button
+                type="button"
+                onClick={onHeading}
+                disabled={blockFmtDisabled}
+                className={btnCls}
+                aria-label="Heading"
+              >
+                <Heading className="h-3.5 w-3.5" />
+              </button>
+            </ToolbarIconTip>
+            <ToolbarIconTip label={headingListTip || "Bullet list"}>
+              <button
+                type="button"
+                onClick={onBulletList}
+                disabled={blockFmtDisabled}
+                className={btnCls}
+                aria-label="Bullet list"
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+            </ToolbarIconTip>
+            <ToolbarIconTip label={headingListTip || "Numbered list"}>
+              <button
+                type="button"
+                onClick={onNumberedList}
+                disabled={blockFmtDisabled}
+                className={btnCls}
+                aria-label="Numbered list"
+              >
+                <ListOrdered className="h-3.5 w-3.5" />
+              </button>
+            </ToolbarIconTip>
+            <ToolbarIconTip label={headingListTip || "Checklist"}>
+              <button
+                type="button"
+                onClick={onChecklist}
+                disabled={blockFmtDisabled}
+                className={btnCls}
+                aria-label="Checklist"
+              >
+                <ListTodo className="h-3.5 w-3.5" />
+              </button>
+            </ToolbarIconTip>
+            {tableBtn}
+            {codeBtn}
+            {mermaidBtn}
+            {linkBtn}
+            {imageBtn ? (
+              <div className="inline-flex items-center gap-1">
+                <ToolbarIconTip
+                  label={
+                    imageSyncBlocked && imageTooltip
+                      ? imageTooltip
+                      : "Insert image"
+                  }
+                >
+                  {imageBtn}
+                </ToolbarIconTip>
+                {imageSyncBlocked && onImageConfigureClick ? (
+                  <button
+                    type="button"
+                    onClick={onImageConfigureClick}
+                    className="text-xs font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
+                  >
+                    Configure
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {rightContent ? (
+              <div className="ml-1 flex min-w-0 shrink items-center gap-2">
+                {rightContent}
+              </div>
+            ) : null}
+            <div
+              className="ml-0.5 flex shrink-0 items-center gap-0.5 border-l border-slate-200 pl-1 dark:border-slate-600"
+              aria-hidden={!onEditFlavorChange}
             >
-              Configure
-            </button>
-          ) : null}
+              <EditFlavorToggle
+                editFlavor={flavor}
+                onEditFlavorChange={onEditFlavorChange}
+                disabled={disabled}
+              />
+            </div>
+          </div>
         </div>
-      ) : null}
-      {rightContent ? (
-        <div className="ml-2 flex min-w-0 flex-1 items-center gap-2">{rightContent}</div>
-      ) : flavorToggle ? (
-        <div className="min-w-0 flex-1" aria-hidden />
-      ) : null}
-      {flavorToggle ? <div className="ml-1 shrink-0">{flavorToggle}</div> : null}
+      </div>
     </div>
   );
 }

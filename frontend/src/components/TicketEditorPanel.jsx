@@ -809,7 +809,7 @@ function TicketEditorPanel({
                   </>
                 }
               >
-                <div className="px-3 pb-3 pt-2">
+                <div className="px-3 pb-3 pt-1">
                   <div className="relative">
                     <BodyMarkdownEditor {...bodyEditorProps} />
                   </div>

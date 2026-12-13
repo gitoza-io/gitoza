@@ -541,10 +541,10 @@ function RunSummaryPanel({
             isViewMode={toolbarProps.isViewMode}
             onToggleViewEdit={toolbarProps.onToggleViewEdit}
             disabled={readOnly}
-            stickyClassName="sticky top-0 z-10 border-b border-slate-200 bg-white px-2 pt-2 dark:border-slate-700 dark:bg-slate-900"
+            stickyClassName="sticky top-0 z-10 border-b border-slate-200 bg-white px-2 pt-1 dark:border-slate-700 dark:bg-slate-900"
             toolbar={<MarkdownToolbar {...toolbarProps} />}
           >
-            <div className="relative px-2 py-2">
+            <div className="relative px-2 pb-2 pt-1">
               <BodyMarkdownEditor {...descEditorProps} />
             </div>
             {error ? (

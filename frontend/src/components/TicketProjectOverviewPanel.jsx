@@ -259,7 +259,7 @@ function TicketProjectOverviewPanel({
           ) : isEditingDescription ? (
             <div className="overflow-hidden rounded-sm border border-slate-200 dark:border-slate-600">
               <div className="sticky top-0 z-10 border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-                <MarkdownToolbar {...toolbarProps} />
+                <MarkdownToolbar {...toolbarProps} showViewEditToggle={false} />
               </div>
               <div className="relative px-2.5 py-2">
                 <BodyMarkdownEditor {...bodyEditorProps} />
