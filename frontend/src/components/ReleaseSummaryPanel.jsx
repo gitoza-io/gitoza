@@ -5,6 +5,7 @@ import { MetadataEnumChip, MetadataFieldRead } from "./MetadataField";
 import DetailPanel from "./DetailPanel";
 import DetailPlainTitle from "./DetailPlainTitle";
 import Tooltip from "./Tooltip";
+import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
 import StickyThenScroll from "./StickyThenScroll";
@@ -249,6 +250,7 @@ export default function ReleaseSummaryPanel({
     initialHeight: measuredBodyHeight ?? undefined,
     livePreview: true,
     repoSlug,
+    entityKey: selectedPath || releaseId || null,
   });
 
   const statusRows = useMemo(
@@ -360,12 +362,16 @@ export default function ReleaseSummaryPanel({
           scrollContent={
             <>
               <div className="px-3 pb-2 pt-3">{metadataStrip}</div>
-              <div className="sticky top-0 z-10 border-b border-slate-200 bg-white px-3 pt-2 dark:border-slate-700 dark:bg-slate-900">
-                <MarkdownToolbar {...toolbarProps} />
-              </div>
-              <div className="relative px-3 py-2">
-                <BodyMarkdownEditor {...bodyEditorProps} />
-              </div>
+              <MarkdownEditorChrome
+                isViewMode={toolbarProps.isViewMode}
+                onToggleViewEdit={toolbarProps.onToggleViewEdit}
+                stickyClassName="sticky top-0 z-10 border-b border-slate-200 bg-white px-3 pt-2 dark:border-slate-700 dark:bg-slate-900"
+                toolbar={<MarkdownToolbar {...toolbarProps} />}
+              >
+                <div className="relative px-3 py-2">
+                  <BodyMarkdownEditor {...bodyEditorProps} />
+                </div>
+              </MarkdownEditorChrome>
               {breakdownError ? (
                 <p className="px-3 text-sm text-amber-700 dark:text-amber-300">{breakdownError}</p>
               ) : null}

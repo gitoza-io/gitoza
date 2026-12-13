@@ -166,13 +166,18 @@ function TicketProjectOverviewPanel({
     return registerAutoSaveFlush(flush);
   }, [flush]);
 
-  const { toolbarProps, getLiveEditorProps } = useMarkdownEditor(description, setDescription, {
-    onBlur: () => flush(),
-    growWithContent: true,
-    initialHeight: measuredBodyHeight ?? undefined,
-    livePreview: true,
-    repoSlug: activeRepoSlug,
-  });
+  const { toolbarProps, getLiveEditorProps, enterEdit, exitEdit } = useMarkdownEditor(
+    description,
+    setDescription,
+    {
+      onBlur: () => flush(),
+      growWithContent: true,
+      initialHeight: measuredBodyHeight ?? undefined,
+      livePreview: true,
+      repoSlug: activeRepoSlug,
+      entityKey: projectName || null,
+    },
+  );
 
   const statusRows = useMemo(
     () => statusCountRowsFromBreakdown(breakdown?.by_status),
@@ -203,6 +208,7 @@ function TicketProjectOverviewPanel({
             onClick={async () => {
               await Promise.resolve();
               await flush();
+              exitEdit();
               setIsEditingDescription(false);
             }}
             className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
@@ -216,7 +222,10 @@ function TicketProjectOverviewPanel({
       <Tooltip label="Edit description" placement="bottom-end">
         <button
           type="button"
-          onClick={() => setIsEditingDescription(true)}
+          onClick={() => {
+            enterEdit();
+            setIsEditingDescription(true);
+          }}
           className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
           aria-label="Edit description"
         >

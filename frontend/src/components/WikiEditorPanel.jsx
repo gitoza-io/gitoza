@@ -5,6 +5,7 @@ import DetailPlainTitle from "./DetailPlainTitle";
 import DetailPanelEmpty from "./DetailPanelEmpty";
 import MetadataMoreFields from "./MetadataMoreFields";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
+import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import StickyThenScroll from "./StickyThenScroll";
 import EntityLinkPicker from "./EntityLinkPicker";
@@ -237,6 +238,7 @@ function WikiEditorPanel({
       initialHeight: measuredBodyHeight ?? undefined,
       livePreview: true,
       repoSlug,
+      entityKey: selectedPageFilePath || pageId || null,
     });
 
   const processImageFile = useCallback(
@@ -521,40 +523,50 @@ function WikiEditorPanel({
           scrollContent={
             <>
               <div className="px-3 pb-2 pt-3">{wikiMetadataStrip}</div>
-              <div className="sticky top-0 z-20 border-t border-slate-200 bg-white px-3 pt-2 shadow-[0_-2px_0_0_#fff] dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_-2px_0_0_#0f172a]">
-                <input
-                  ref={imageInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  aria-hidden
-                  tabIndex={-1}
-                  onChange={handleImageInputChange}
-                />
-                <MarkdownToolbar
-                  {...toolbarProps}
-                  onInsertImage={handleInsertImageClick}
-                  imageDisabled={!repoSlug || !isTauri()}
-                  imageSyncBlocked={imageBlockedBySync}
-                  imageTooltip="Configure storage sync in Project Settings to add images."
-                  onImageConfigureClick={onOpenStorageSyncSettings}
-                  onInsertEntityLink={handleInsertEntityLinkClick}
-                  entityLinkDisabled={!repoSlug}
-                  entityLinkActive={entityLinkPickerOpen}
-                  entityLinkButtonRef={linkButtonRef}
-                />
-                <EntityLinkPicker
-                  open={entityLinkPickerOpen}
-                  anchorRef={linkButtonRef}
-                  onClose={() => setEntityLinkPickerOpen(false)}
-                  repoSlug={repoSlug}
-                  excludePageId={pageId}
-                  onSelect={handleEntityLinkSelect}
-                />
-              </div>
-              <div className="px-3 pb-3 pt-2">
-                <BodyMarkdownEditor {...bodyEditorProps} />
-              </div>
+              <MarkdownEditorChrome
+                isViewMode={toolbarProps.isViewMode}
+                onToggleViewEdit={toolbarProps.onToggleViewEdit}
+                disabled={readOnly}
+                stickyAside={
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    aria-hidden
+                    tabIndex={-1}
+                    onChange={handleImageInputChange}
+                  />
+                }
+                toolbar={
+                  <>
+                    <MarkdownToolbar
+                      {...toolbarProps}
+                      onInsertImage={handleInsertImageClick}
+                      imageDisabled={!repoSlug || !isTauri()}
+                      imageSyncBlocked={imageBlockedBySync}
+                      imageTooltip="Configure storage sync in Project Settings to add images."
+                      onImageConfigureClick={onOpenStorageSyncSettings}
+                      onInsertEntityLink={handleInsertEntityLinkClick}
+                      entityLinkDisabled={!repoSlug}
+                      entityLinkActive={entityLinkPickerOpen}
+                      entityLinkButtonRef={linkButtonRef}
+                    />
+                    <EntityLinkPicker
+                      open={entityLinkPickerOpen}
+                      anchorRef={linkButtonRef}
+                      onClose={() => setEntityLinkPickerOpen(false)}
+                      repoSlug={repoSlug}
+                      excludePageId={pageId}
+                      onSelect={handleEntityLinkSelect}
+                    />
+                  </>
+                }
+              >
+                <div className="px-3 pb-3 pt-2">
+                  <BodyMarkdownEditor {...bodyEditorProps} />
+                </div>
+              </MarkdownEditorChrome>
             </>
           }
         />

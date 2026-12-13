@@ -5,10 +5,10 @@ import {
   outdentListSelection,
 } from "../utils/markdownListEdit";
 import {
-  loadMarkdownEditorMode,
+  loadMarkdownEditFlavor,
   MARKDOWN_EDITOR_MODES,
-  normalizeMarkdownEditorMode,
-  saveMarkdownEditorMode,
+  normalizeMarkdownEditFlavor,
+  saveMarkdownEditFlavor,
 } from "../utils/markdownSmartPaste";
 import { genericTableSnippet } from "../utils/genericTableMarkdown";
 import {
@@ -34,8 +34,11 @@ function replaceSelection(value, start, end, inserted) {
 }
 
 /**
- * Shared Markdown editor logic: Normal (TipTap visual) | Markdown (raw textarea),
+ * Shared Markdown editor logic: View (read) | Edit (Normal TipTap or Markdown raw),
  * toolbar actions, insert helpers.
+ *
+ * View/edit surface is session-only and resets when `entityKey` changes.
+ * Only Normal vs Markdown flavor is persisted.
  *
  * @param {string} value
  * @param {(v: string) => void} onChange
@@ -46,6 +49,7 @@ function replaceSelection(value, start, end, inserted) {
  *   initialHeight?: number,
  *   livePreview?: boolean,
  *   repoSlug?: string | null,
+ *   entityKey?: string | null,
  * }} [options]
  */
 export function useMarkdownEditor(value, onChange, options = {}) {
@@ -56,23 +60,55 @@ export function useMarkdownEditor(value, onChange, options = {}) {
     initialHeight,
     livePreview = false,
     repoSlug = null,
+    entityKey = null,
   } = options;
   const textareaRef = useRef(null);
   /** Shared ref for BodyMarkdownEditor (Visual or Live). */
   const bodyEditorRef = useRef(null);
   const liveEditorRef = bodyEditorRef;
   const useLive = Boolean(livePreview);
-  const [editorMode, setEditorModeState] = useState(() => loadMarkdownEditorMode());
-  const normalizedMode = normalizeMarkdownEditorMode(editorMode);
+  const entityKeyRef = useRef(entityKey);
+
+  const [surface, setSurface] = useState("view");
+  const [editFlavor, setEditFlavorState] = useState(() => loadMarkdownEditFlavor());
+
+  const normalizedMode =
+    surface === "edit" ? editFlavor : MARKDOWN_EDITOR_MODES.view;
   const isVisual = normalizedMode === MARKDOWN_EDITOR_MODES.normal;
   const isViewMode = normalizedMode === MARKDOWN_EDITOR_MODES.view;
   const [inTable, setInTable] = useState(false);
 
-  const setEditorMode = useCallback((next) => {
-    const mode = normalizeMarkdownEditorMode(next);
-    setEditorModeState(mode);
-    saveMarkdownEditorMode(mode);
+  const setEditFlavor = useCallback((next) => {
+    const flavor = normalizeMarkdownEditFlavor(next);
+    setEditFlavorState(flavor);
+    saveMarkdownEditFlavor(flavor);
   }, []);
+
+  const enterEdit = useCallback(() => {
+    setSurface("edit");
+  }, []);
+
+  const exitEdit = useCallback(() => {
+    setSurface("view");
+  }, []);
+
+  const onToggleViewEdit = useCallback(() => {
+    setSurface((prev) => (prev === "view" ? "edit" : "view"));
+  }, []);
+
+  const onEditFlavorChange = useCallback(
+    (next) => {
+      setSurface("edit");
+      setEditFlavor(next);
+    },
+    [setEditFlavor],
+  );
+
+  useEffect(() => {
+    if (entityKeyRef.current === entityKey) return;
+    entityKeyRef.current = entityKey;
+    setSurface("view");
+  }, [entityKey]);
 
   useEffect(() => {
     if (!isVisual) setInTable(false);
@@ -273,7 +309,10 @@ export function useMarkdownEditor(value, onChange, options = {}) {
     blockFormatsInTable: isVisual && inTable,
     disabled,
     editorMode: normalizedMode,
-    onEditorModeChange: setEditorMode,
+    editFlavor,
+    onEditFlavorChange,
+    isViewMode,
+    onToggleViewEdit,
   };
 
   const getTextareaProps = useCallback(
@@ -326,8 +365,13 @@ export function useMarkdownEditor(value, onChange, options = {}) {
     getLiveEditorProps,
     getBodyEditorProps,
     insertAtCursor,
-    editorMode,
-    setEditorMode,
+    editorMode: normalizedMode,
+    isViewMode,
+    onToggleViewEdit,
+    enterEdit,
+    exitEdit,
+    editFlavor,
+    onEditFlavorChange,
     livePreview: useLive,
     repoSlug,
   };

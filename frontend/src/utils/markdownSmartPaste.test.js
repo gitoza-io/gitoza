@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   choosePastePayload,
   htmlHasStructure,
   htmlToMarkdown,
+  loadMarkdownEditFlavor,
   looksLikeMarkdown,
+  MARKDOWN_EDIT_FLAVOR_KEY,
+  MARKDOWN_EDITOR_MODE_KEY,
+  normalizeMarkdownEditFlavor,
   normalizeMarkdownEditorMode,
+  saveMarkdownEditFlavor,
 } from "./markdownSmartPaste";
 
 describe("normalizeMarkdownEditorMode", () => {
@@ -14,6 +19,60 @@ describe("normalizeMarkdownEditorMode", () => {
     expect(normalizeMarkdownEditorMode("markdown")).toBe("markdown");
     expect(normalizeMarkdownEditorMode("normal")).toBe("normal");
     expect(normalizeMarkdownEditorMode("view")).toBe("view");
+  });
+});
+
+describe("normalizeMarkdownEditFlavor", () => {
+  it("defaults unknown and view to normal", () => {
+    expect(normalizeMarkdownEditFlavor(null)).toBe("normal");
+    expect(normalizeMarkdownEditFlavor("view")).toBe("normal");
+    expect(normalizeMarkdownEditFlavor("fancy")).toBe("normal");
+    expect(normalizeMarkdownEditFlavor("markdown")).toBe("markdown");
+    expect(normalizeMarkdownEditFlavor("normal")).toBe("normal");
+  });
+});
+
+describe("loadMarkdownEditFlavor / saveMarkdownEditFlavor", () => {
+  /** @type {Map<string, string>} */
+  let store;
+
+  beforeEach(() => {
+    store = new Map();
+    globalThis.localStorage = {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => {
+        store.set(key, String(value));
+      },
+      removeItem: (key) => {
+        store.delete(key);
+      },
+    };
+  });
+
+  afterEach(() => {
+    store?.clear();
+  });
+
+  it("defaults to normal when empty", () => {
+    expect(loadMarkdownEditFlavor()).toBe("normal");
+  });
+
+  it("persists normal and markdown flavors", () => {
+    saveMarkdownEditFlavor("markdown");
+    expect(localStorage.getItem(MARKDOWN_EDIT_FLAVOR_KEY)).toBe("markdown");
+    expect(loadMarkdownEditFlavor()).toBe("markdown");
+    saveMarkdownEditFlavor("normal");
+    expect(loadMarkdownEditFlavor()).toBe("normal");
+  });
+
+  it("migrates legacy editor mode key and ignores view", () => {
+    localStorage.setItem(MARKDOWN_EDITOR_MODE_KEY, "markdown");
+    expect(loadMarkdownEditFlavor()).toBe("markdown");
+    expect(localStorage.getItem(MARKDOWN_EDIT_FLAVOR_KEY)).toBe("markdown");
+
+    localStorage.removeItem(MARKDOWN_EDIT_FLAVOR_KEY);
+    localStorage.setItem(MARKDOWN_EDITOR_MODE_KEY, "view");
+    expect(loadMarkdownEditFlavor()).toBe("normal");
   });
 });
 

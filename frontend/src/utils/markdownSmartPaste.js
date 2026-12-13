@@ -1,6 +1,8 @@
 import TurndownService from "turndown";
 
+/** Legacy key (view|normal|markdown); read once when migrating to MARKDOWN_EDIT_FLAVOR_KEY. */
 export const MARKDOWN_EDITOR_MODE_KEY = "gitoza.markdownEditorMode";
+export const MARKDOWN_EDIT_FLAVOR_KEY = "gitoza.markdownEditFlavor";
 export const MARKDOWN_EDITOR_MODES = Object.freeze({
   view: "view",
   normal: "normal",
@@ -75,24 +77,45 @@ export function normalizeMarkdownEditorMode(value) {
 }
 
 /**
- * @returns {"view" | "normal" | "markdown"}
+ * Persist only edit flavor (Normal vs Markdown). View is session-only.
+ * @param {unknown} value
+ * @returns {"normal" | "markdown"}
  */
-export function loadMarkdownEditorMode() {
+export function normalizeMarkdownEditFlavor(value) {
+  if (value === MARKDOWN_EDITOR_MODES.markdown) return MARKDOWN_EDITOR_MODES.markdown;
+  if (value === MARKDOWN_EDITOR_MODES.normal) return MARKDOWN_EDITOR_MODES.normal;
+  return MARKDOWN_EDITOR_MODES.normal;
+}
+
+/**
+ * @returns {"normal" | "markdown"}
+ */
+export function loadMarkdownEditFlavor() {
   try {
-    if (typeof localStorage === "undefined") return MARKDOWN_EDITOR_MODES.view;
-    return normalizeMarkdownEditorMode(localStorage.getItem(MARKDOWN_EDITOR_MODE_KEY));
+    if (typeof localStorage === "undefined") return MARKDOWN_EDITOR_MODES.normal;
+    const stored = localStorage.getItem(MARKDOWN_EDIT_FLAVOR_KEY);
+    if (stored === MARKDOWN_EDITOR_MODES.markdown || stored === MARKDOWN_EDITOR_MODES.normal) {
+      return stored;
+    }
+    // Migrate legacy mode key once (ignore "view").
+    const legacy = localStorage.getItem(MARKDOWN_EDITOR_MODE_KEY);
+    if (legacy === MARKDOWN_EDITOR_MODES.markdown || legacy === MARKDOWN_EDITOR_MODES.normal) {
+      localStorage.setItem(MARKDOWN_EDIT_FLAVOR_KEY, legacy);
+      return legacy;
+    }
+    return MARKDOWN_EDITOR_MODES.normal;
   } catch {
-    return MARKDOWN_EDITOR_MODES.view;
+    return MARKDOWN_EDITOR_MODES.normal;
   }
 }
 
 /**
- * @param {"view" | "normal" | "markdown"} mode
+ * @param {"normal" | "markdown"} flavor
  */
-export function saveMarkdownEditorMode(mode) {
+export function saveMarkdownEditFlavor(flavor) {
   try {
     if (typeof localStorage === "undefined") return;
-    localStorage.setItem(MARKDOWN_EDITOR_MODE_KEY, normalizeMarkdownEditorMode(mode));
+    localStorage.setItem(MARKDOWN_EDIT_FLAVOR_KEY, normalizeMarkdownEditFlavor(flavor));
   } catch {
     // ignore quota / private mode
   }

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import CommentStream from "./CommentStream";
 import { useGitUserName } from "../hooks/useGitUserName";
 import UpdatedByLine from "./UpdatedByLine";
+import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import { useMarkdownEditor } from "../hooks/useMarkdownEditor";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
@@ -318,6 +319,7 @@ function RunSummaryPanel({
     initialHeight: measuredDescHeight ?? undefined,
     livePreview: true,
     repoSlug,
+    entityKey: run?.run_id || null,
   });
 
   if (!run) return null;
@@ -535,21 +537,26 @@ function RunSummaryPanel({
           <div className="px-1 pb-2 pt-1">{runMetadataStrip}</div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="sticky top-0 z-10 border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-            <MarkdownToolbar {...toolbarProps} />
-          </div>
-          <div className="relative px-2 py-2">
-            <BodyMarkdownEditor {...descEditorProps} />
-          </div>
-          {error ? (
-            <div className="mx-2 mb-3 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">
-              {error}
+          <MarkdownEditorChrome
+            isViewMode={toolbarProps.isViewMode}
+            onToggleViewEdit={toolbarProps.onToggleViewEdit}
+            disabled={readOnly}
+            stickyClassName="sticky top-0 z-10 border-b border-slate-200 bg-white px-2 pt-2 dark:border-slate-700 dark:bg-slate-900"
+            toolbar={<MarkdownToolbar {...toolbarProps} />}
+          >
+            <div className="relative px-2 py-2">
+              <BodyMarkdownEditor {...descEditorProps} />
             </div>
-          ) : null}
-          {commentBlock ? <div className="mt-6 px-2">{commentBlock}</div> : null}
-          <div className="mt-6 px-2 pb-4">
-            <RunBreakdownStats runId={run.run_id} repoSlug={repoSlug} totalCases={run.total_cases ?? 0} />
-          </div>
+            {error ? (
+              <div className="mx-2 mb-3 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">
+                {error}
+              </div>
+            ) : null}
+            {commentBlock ? <div className="mt-6 px-2">{commentBlock}</div> : null}
+            <div className="mt-6 px-2 pb-4">
+              <RunBreakdownStats runId={run.run_id} repoSlug={repoSlug} totalCases={run.total_cases ?? 0} />
+            </div>
+          </MarkdownEditorChrome>
         </div>
       </div>
     </DetailPanel>

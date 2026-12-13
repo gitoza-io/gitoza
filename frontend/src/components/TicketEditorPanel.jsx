@@ -5,6 +5,7 @@ import DetailPanel from "./DetailPanel";
 import DetailPanelEmpty from "./DetailPanelEmpty";
 import DetailPlainTitle from "./DetailPlainTitle";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
+import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import StickyThenScroll from "./StickyThenScroll";
 import { CustomFieldsEditStrip } from "./CaseCustomFields";
@@ -355,6 +356,7 @@ function TicketEditorPanel({
       initialHeight: measuredBodyHeight ?? undefined,
       livePreview: true,
       repoSlug,
+      entityKey: selectedTicketFilePath || ticketId || null,
     },
   );
 
@@ -768,56 +770,65 @@ function TicketEditorPanel({
           scrollContent={
             <>
               <div className="px-3 pb-2 pt-3">{ticketMetadataStrip}</div>
-              <div className="sticky top-0 z-20 border-t border-slate-200 bg-white px-3 pt-2 shadow-[0_-2px_0_0_#fff] dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_-2px_0_0_#0f172a]">
-                <input
-                  ref={imageInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  aria-hidden
-                  tabIndex={-1}
-                  onChange={handleImageInputChange}
-                />
-                <MarkdownToolbar
-                  {...toolbarProps}
-                  onInsertImage={handleInsertImageClick}
-                  imageDisabled={!repoSlug || !isTauri()}
-                  imageSyncBlocked={imageBlockedBySync}
-                  imageTooltip="Configure storage sync in Project Settings to add images."
-                  onImageConfigureClick={onOpenStorageSyncSettings}
-                  onInsertEntityLink={handleInsertEntityLinkClick}
-                  entityLinkDisabled={!repoSlug}
-                  entityLinkActive={entityLinkPickerOpen}
-                  entityLinkButtonRef={linkButtonRef}
-                />
-                <EntityLinkPicker
-                  open={entityLinkPickerOpen}
-                  anchorRef={linkButtonRef}
-                  onClose={() => setEntityLinkPickerOpen(false)}
-                  repoSlug={repoSlug}
-                  excludeTicketId={ticketId}
-                  onSelect={handleEntityLinkSelect}
-                />
-              </div>
-              <div className="px-3 pb-3 pt-2">
-                <div className="relative">
-                  <BodyMarkdownEditor {...bodyEditorProps} />
+              <MarkdownEditorChrome
+                isViewMode={toolbarProps.isViewMode}
+                onToggleViewEdit={toolbarProps.onToggleViewEdit}
+                stickyAside={
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    aria-hidden
+                    tabIndex={-1}
+                    onChange={handleImageInputChange}
+                  />
+                }
+                toolbar={
+                  <>
+                    <MarkdownToolbar
+                      {...toolbarProps}
+                      onInsertImage={handleInsertImageClick}
+                      imageDisabled={!repoSlug || !isTauri()}
+                      imageSyncBlocked={imageBlockedBySync}
+                      imageTooltip="Configure storage sync in Project Settings to add images."
+                      onImageConfigureClick={onOpenStorageSyncSettings}
+                      onInsertEntityLink={handleInsertEntityLinkClick}
+                      entityLinkDisabled={!repoSlug}
+                      entityLinkActive={entityLinkPickerOpen}
+                      entityLinkButtonRef={linkButtonRef}
+                    />
+                    <EntityLinkPicker
+                      open={entityLinkPickerOpen}
+                      anchorRef={linkButtonRef}
+                      onClose={() => setEntityLinkPickerOpen(false)}
+                      repoSlug={repoSlug}
+                      excludeTicketId={ticketId}
+                      onSelect={handleEntityLinkSelect}
+                    />
+                  </>
+                }
+              >
+                <div className="px-3 pb-3 pt-2">
+                  <div className="relative">
+                    <BodyMarkdownEditor {...bodyEditorProps} />
+                  </div>
+                  <ChildTickets ticketId={ticketId} repoSlug={repoSlug} onOpenTicket={onOpenTicket} />
+                  <LinkedCases
+                    ticketId={ticketId}
+                    repoSlug={repoSlug}
+                    onNavigateToCase={onNavigateToCase}
+                    editable
+                  />
+                  <LinkedRuns
+                    ticketId={ticketId}
+                    repoSlug={repoSlug}
+                    onNavigateToRun={onNavigateToRun}
+                    editable
+                  />
+                  {commentStream ? <div className="mt-6">{commentStream}</div> : null}
                 </div>
-                <ChildTickets ticketId={ticketId} repoSlug={repoSlug} onOpenTicket={onOpenTicket} />
-                <LinkedCases
-                  ticketId={ticketId}
-                  repoSlug={repoSlug}
-                  onNavigateToCase={onNavigateToCase}
-                  editable
-                />
-                <LinkedRuns
-                  ticketId={ticketId}
-                  repoSlug={repoSlug}
-                  onNavigateToRun={onNavigateToRun}
-                  editable
-                />
-                {commentStream ? <div className="mt-6">{commentStream}</div> : null}
-              </div>
+              </MarkdownEditorChrome>
             </>
           }
         />

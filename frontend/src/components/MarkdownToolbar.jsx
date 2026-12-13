@@ -37,36 +37,27 @@ function ToolbarIconTip({ label, children }) {
   );
 }
 
-function ModeToggle({ editorMode, onEditorModeChange, disabled }) {
-  if (typeof onEditorModeChange !== "function") return null;
+function EditFlavorToggle({ editFlavor, onEditFlavorChange, disabled }) {
+  if (typeof onEditFlavorChange !== "function") return null;
+  const flavor =
+    editFlavor === MARKDOWN_EDITOR_MODES.markdown
+      ? MARKDOWN_EDITOR_MODES.markdown
+      : MARKDOWN_EDITOR_MODES.normal;
   return (
     <div
       className="flex shrink-0 items-center gap-0.5 rounded-md border border-slate-200 p-0.5 dark:border-slate-600"
       role="group"
-      aria-label="Editor mode"
+      aria-label="Edit format"
     >
-      <Tooltip label="Read-only rendered Markdown" placement="bottom">
-        <button
-          type="button"
-          onClick={() => onEditorModeChange(MARKDOWN_EDITOR_MODES.view)}
-          disabled={disabled}
-          className={`${modeBtnBase} ${
-            editorMode === MARKDOWN_EDITOR_MODES.view ? modeBtnActive : modeBtnIdle
-          }`}
-          aria-pressed={editorMode === MARKDOWN_EDITOR_MODES.view}
-        >
-          View
-        </button>
-      </Tooltip>
       <Tooltip label="Edit as formatted text" placement="bottom">
         <button
           type="button"
-          onClick={() => onEditorModeChange(MARKDOWN_EDITOR_MODES.normal)}
+          onClick={() => onEditFlavorChange(MARKDOWN_EDITOR_MODES.normal)}
           disabled={disabled}
           className={`${modeBtnBase} ${
-            editorMode === MARKDOWN_EDITOR_MODES.normal ? modeBtnActive : modeBtnIdle
+            flavor === MARKDOWN_EDITOR_MODES.normal ? modeBtnActive : modeBtnIdle
           }`}
-          aria-pressed={editorMode === MARKDOWN_EDITOR_MODES.normal}
+          aria-pressed={flavor === MARKDOWN_EDITOR_MODES.normal}
         >
           Normal
         </button>
@@ -74,12 +65,12 @@ function ModeToggle({ editorMode, onEditorModeChange, disabled }) {
       <Tooltip label="Edit raw Markdown" placement="bottom">
         <button
           type="button"
-          onClick={() => onEditorModeChange(MARKDOWN_EDITOR_MODES.markdown)}
+          onClick={() => onEditFlavorChange(MARKDOWN_EDITOR_MODES.markdown)}
           disabled={disabled}
           className={`${modeBtnBase} ${
-            editorMode === MARKDOWN_EDITOR_MODES.markdown ? modeBtnActive : modeBtnIdle
+            flavor === MARKDOWN_EDITOR_MODES.markdown ? modeBtnActive : modeBtnIdle
           }`}
-          aria-pressed={editorMode === MARKDOWN_EDITOR_MODES.markdown}
+          aria-pressed={flavor === MARKDOWN_EDITOR_MODES.markdown}
         >
           Markdown
         </button>
@@ -90,7 +81,7 @@ function ModeToggle({ editorMode, onEditorModeChange, disabled }) {
 
 /**
  * Reusable Markdown format toolbar (Bold, Heading, lists, Table, …).
- * In View mode only the mode capsule is shown.
+ * View mode is owned by MarkdownEditorChrome — returns null when viewing.
  */
 export default function MarkdownToolbar({
   onBold,
@@ -115,29 +106,23 @@ export default function MarkdownToolbar({
   className = "",
   rightContent = null,
   editorMode = MARKDOWN_EDITOR_MODES.view,
-  onEditorModeChange = null,
+  editFlavor = MARKDOWN_EDITOR_MODES.normal,
+  onEditFlavorChange = null,
 }) {
-  const isViewMode = editorMode === MARKDOWN_EDITOR_MODES.view;
-  const modeToggle = (
-    <ModeToggle
-      editorMode={editorMode}
-      onEditorModeChange={onEditorModeChange}
+  if (editorMode === MARKDOWN_EDITOR_MODES.view) return null;
+
+  const flavor =
+    editFlavor === MARKDOWN_EDITOR_MODES.markdown
+      ? MARKDOWN_EDITOR_MODES.markdown
+      : MARKDOWN_EDITOR_MODES.normal;
+
+  const flavorToggle = (
+    <EditFlavorToggle
+      editFlavor={flavor}
+      onEditFlavorChange={onEditFlavorChange}
       disabled={disabled}
     />
   );
-
-  if (isViewMode) {
-    return (
-      <div
-        className={`flex items-center justify-end border-b border-slate-200 bg-white pb-1 dark:border-slate-700 dark:bg-slate-900 ${className}`}
-      >
-        {rightContent ? (
-          <div className="mr-2 flex min-w-0 flex-1 items-center gap-2">{rightContent}</div>
-        ) : null}
-        {modeToggle}
-      </div>
-    );
-  }
 
   const blockInTable = Boolean(blockFormatsInTable);
   const blockFmtDisabled = disabled || blockInTable;
@@ -308,10 +293,10 @@ export default function MarkdownToolbar({
       ) : null}
       {rightContent ? (
         <div className="ml-2 flex min-w-0 flex-1 items-center gap-2">{rightContent}</div>
-      ) : modeToggle ? (
+      ) : flavorToggle ? (
         <div className="min-w-0 flex-1" aria-hidden />
       ) : null}
-      {modeToggle ? <div className="ml-1 shrink-0">{modeToggle}</div> : null}
+      {flavorToggle ? <div className="ml-1 shrink-0">{flavorToggle}</div> : null}
     </div>
   );
 }

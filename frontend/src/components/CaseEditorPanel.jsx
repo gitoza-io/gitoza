@@ -19,6 +19,7 @@ import MetadataMoreFields from "./MetadataMoreFields";
 import Tooltip from "./Tooltip";
 import DetailPanelEmpty from "./DetailPanelEmpty";
 import ApproveStatusBadge from "./ApproveStatusBadge";
+import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import EntityLinkPicker from "./EntityLinkPicker";
 import StickyThenScroll from "./StickyThenScroll";
@@ -440,6 +441,7 @@ function CaseEditorPanel({
     initialHeight: measuredBodyHeight ?? undefined,
     livePreview: true,
     repoSlug,
+    entityKey: selectedCaseFilePath || null,
   });
 
   const processImageFile = useCallback(
@@ -918,103 +920,113 @@ function CaseEditorPanel({
           scrollContent={
             <>
               <div className="px-3 pb-2 pt-3">{caseMetadataStrip}</div>
-              <div className="sticky top-0 z-20 border-t border-slate-200 bg-white px-3 pt-2 shadow-[0_-2px_0_0_#fff] dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_-2px_0_0_#0f172a]">
-                <input
-                  ref={imageInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  aria-hidden
-                  tabIndex={-1}
-                  onChange={handleImageInputChange}
-                />
-                <MarkdownToolbar
-                  {...toolbarProps}
-                  onInsertImage={handleInsertImageClick}
-                  imageDisabled={editorLocked || !repoSlug || !isTauri()}
-                  imageSyncBlocked={imageBlockedBySync}
-                  imageTooltip="Configure storage sync in Project Settings to add images."
-                  onImageConfigureClick={onOpenStorageSyncSettings}
-                  onInsertEntityLink={handleInsertEntityLinkClick}
-                  entityLinkDisabled={editorLocked || !repoSlug}
-                  entityLinkActive={entityLinkPickerOpen}
-                  entityLinkButtonRef={linkButtonRef}
-                  rightContent={
-                    <>
-                      <Tooltip label="Insert action-expectation table" placement="bottom">
-                        <span className="inline-flex shrink-0">
+              <MarkdownEditorChrome
+                isViewMode={toolbarProps.isViewMode}
+                onToggleViewEdit={toolbarProps.onToggleViewEdit}
+                disabled={editorLocked}
+                stickyAside={
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    aria-hidden
+                    tabIndex={-1}
+                    onChange={handleImageInputChange}
+                  />
+                }
+                toolbar={
+                  <>
+                    <MarkdownToolbar
+                      {...toolbarProps}
+                      onInsertImage={handleInsertImageClick}
+                      imageDisabled={editorLocked || !repoSlug || !isTauri()}
+                      imageSyncBlocked={imageBlockedBySync}
+                      imageTooltip="Configure storage sync in Project Settings to add images."
+                      onImageConfigureClick={onOpenStorageSyncSettings}
+                      onInsertEntityLink={handleInsertEntityLinkClick}
+                      entityLinkDisabled={editorLocked || !repoSlug}
+                      entityLinkActive={entityLinkPickerOpen}
+                      entityLinkButtonRef={linkButtonRef}
+                      rightContent={
+                        <>
+                          <Tooltip label="Insert action-expectation table" placement="bottom">
+                            <span className="inline-flex shrink-0">
+                              <button
+                                type="button"
+                                onClick={handleInsertActionExpectationTable}
+                                disabled={editorLocked}
+                                aria-label="Insert action-expectation table"
+                                className="inline-flex shrink-0 items-center justify-center rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300"
+                              >
+                                <Table2 className="h-4 w-4" />
+                              </button>
+                            </span>
+                          </Tooltip>
                           <button
                             type="button"
-                            onClick={handleInsertActionExpectationTable}
-                            disabled={editorLocked}
-                            aria-label="Insert action-expectation table"
+                            onClick={handleOpenSaveTemplateModal}
+                            disabled={editorLocked || saveTemplateSubmitting || !repoSlug}
+                            title={!repoSlug ? "Connect a repository to save templates under .gitoza/test/templates/" : "Save as template"}
+                            aria-label="Save as template"
                             className="inline-flex shrink-0 items-center justify-center rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300"
                           >
-                            <Table2 className="h-4 w-4" />
+                            <Save className="h-4 w-4" />
                           </button>
-                        </span>
-                      </Tooltip>
-                      <button
-                        type="button"
-                        onClick={handleOpenSaveTemplateModal}
-                        disabled={editorLocked || saveTemplateSubmitting || !repoSlug}
-                        title={!repoSlug ? "Connect a repository to save templates under .gitoza/test/templates/" : "Save as template"}
-                        aria-label="Save as template"
-                        className="inline-flex shrink-0 items-center justify-center rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300"
-                      >
-                        <Save className="h-4 w-4" />
-                      </button>
-                      <div className="relative shrink-0" ref={templateMenuRef}>
-                        <button
-                          type="button"
-                          onClick={() => setTemplateMenuOpen((v) => !v)}
-                          disabled={editorLocked || templatesLoading || !repoSlug}
-                          title={!repoSlug ? "Connect a workspace repository to use templates" : "Insert template"}
-                          aria-label="Insert template"
-                          className="inline-flex min-w-[7.5rem] items-center justify-between gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                        >
-                          <span>Template</span>
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        </button>
-                        {templateMenuOpen ? (
-                          <div className="absolute right-0 z-30 mt-1 w-full overflow-hidden rounded-ui border border-slate-200 bg-white shadow-lg dark:border-slate-600 dark:bg-slate-900">
-                            <div className="max-h-64 overflow-y-auto py-1">
-                              {caseTemplates.length > 0 ? (
-                                caseTemplates.map((t) => (
-                                  <button
-                                    key={t.file_path}
-                                    type="button"
-                                    onClick={() => handleInsertTemplate(t.file_path)}
-                                    className="block w-full truncate px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                                    title={t.stem || t.file_path}
-                                  >
-                                    {t.stem || t.file_path}
-                                  </button>
-                                ))
-                              ) : (
-                                <p className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">No templates available.</p>
-                              )}
-                            </div>
+                          <div className="relative shrink-0" ref={templateMenuRef}>
+                            <button
+                              type="button"
+                              onClick={() => setTemplateMenuOpen((v) => !v)}
+                              disabled={editorLocked || templatesLoading || !repoSlug}
+                              title={!repoSlug ? "Connect a workspace repository to use templates" : "Insert template"}
+                              aria-label="Insert template"
+                              className="inline-flex min-w-[7.5rem] items-center justify-between gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                              <span>Template</span>
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            </button>
+                            {templateMenuOpen ? (
+                              <div className="absolute right-0 z-30 mt-1 w-full overflow-hidden rounded-ui border border-slate-200 bg-white shadow-lg dark:border-slate-600 dark:bg-slate-900">
+                                <div className="max-h-64 overflow-y-auto py-1">
+                                  {caseTemplates.length > 0 ? (
+                                    caseTemplates.map((t) => (
+                                      <button
+                                        key={t.file_path}
+                                        type="button"
+                                        onClick={() => handleInsertTemplate(t.file_path)}
+                                        className="block w-full truncate px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                                        title={t.stem || t.file_path}
+                                      >
+                                        {t.stem || t.file_path}
+                                      </button>
+                                    ))
+                                  ) : (
+                                    <p className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">No templates available.</p>
+                                  )}
+                                </div>
+                              </div>
+                            ) : null}
                           </div>
-                        ) : null}
-                      </div>
-                    </>
-                  }
-                />
-                <EntityLinkPicker
-                  open={entityLinkPickerOpen}
-                  anchorRef={linkButtonRef}
-                  onClose={() => setEntityLinkPickerOpen(false)}
-                  repoSlug={repoSlug}
-                  onSelect={handleEntityLinkSelect}
-                />
-              </div>
-              <div className="px-3 pb-3 pt-2">
-                <div className="relative">
-                  <BodyMarkdownEditor {...bodyEditorProps} />
+                        </>
+                      }
+                    />
+                    <EntityLinkPicker
+                      open={entityLinkPickerOpen}
+                      anchorRef={linkButtonRef}
+                      onClose={() => setEntityLinkPickerOpen(false)}
+                      repoSlug={repoSlug}
+                      onSelect={handleEntityLinkSelect}
+                    />
+                  </>
+                }
+              >
+                <div className="px-3 pb-3 pt-2">
+                  <div className="relative">
+                    <BodyMarkdownEditor {...bodyEditorProps} />
+                  </div>
+                  {caseCommentStream ? <div className="mt-6">{caseCommentStream}</div> : null}
                 </div>
-                {caseCommentStream ? <div className="mt-6">{caseCommentStream}</div> : null}
-              </div>
+              </MarkdownEditorChrome>
             </>
           }
         />
