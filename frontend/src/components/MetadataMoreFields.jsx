@@ -5,7 +5,13 @@ import {
   SORT_DROPDOWN_CONTAINER_CLASS,
   SORT_OPTION_ROW_CLASS,
 } from "./SortDropdown";
-import { METADATA_CHIP_INTERACTIVE_CLS, METADATA_LABEL_CLS } from "./MetadataField";
+import {
+  METADATA_CHIP_EDITING_CLS,
+  METADATA_CHIP_INTERACTIVE_CLS,
+  METADATA_LABEL_CLS,
+  METADATA_VALUE_ADD_CLS,
+  METADATA_VALUE_SLOT_CLS,
+} from "./MetadataField";
 
 /**
  * Trailing control listing unset frontmatter fields as + actions.
@@ -23,19 +29,30 @@ export default function MetadataMoreFields({ items = [], onSelect, disabled = fa
   if (!items.length || disabled) return null;
 
   return (
-    <div ref={triggerRef} className={`${METADATA_CHIP_INTERACTIVE_CLS} justify-center`}>
+    <div
+      ref={triggerRef}
+      className={open ? METADATA_CHIP_EDITING_CLS : METADATA_CHIP_INTERACTIVE_CLS}
+      role="button"
+      tabIndex={0}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-label="More fields"
+      onClick={(e) => {
+        e.preventDefault();
+        setOpen((prev) => !prev);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setOpen((prev) => !prev);
+        }
+      }}
+    >
       <span className={METADATA_LABEL_CLS}>Fields</span>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="More fields"
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-5 items-center gap-0.5 text-[13px] font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-      >
-        <Plus className="h-3.5 w-3.5" aria-hidden />
-        More
-      </button>
+      <div className={`${METADATA_VALUE_SLOT_CLS} gap-0.5`}>
+        <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span className={METADATA_VALUE_ADD_CLS}>More</span>
+      </div>
       <ToolbarPopover
         open={open}
         onClose={() => setOpen(false)}
@@ -53,7 +70,8 @@ export default function MetadataMoreFields({ items = [], onSelect, disabled = fa
               type="button"
               role="menuitem"
               className={SORT_OPTION_ROW_CLASS}
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 setOpen(false);
                 onSelect?.(item.id);
               }}
