@@ -491,7 +491,7 @@ function TicketEditorPanel({
     if (!hasRelease && !forceShow.has("release")) items.push({ id: "release", label: "Release" });
     if (!hasParent && !forceShow.has("parent")) items.push({ id: "parent", label: "Parent" });
     if (!hasTags && !forceShow.has("tags")) items.push({ id: "tags", label: "Tags" });
-    if (!forceShow.has("custom")) items.push({ id: "custom", label: "Custom field" });
+    items.push({ id: "custom", label: "Custom field" });
     return items;
   }, [hasRelease, hasParent, hasTags, forceShow]);
 
@@ -743,7 +743,7 @@ function TicketEditorPanel({
           paramKeys={paramKeys ?? []}
           paramValuesByKey={paramValuesByKey ?? {}}
           displayFirst
-          showAddButton={hasCustom}
+          showAddButton={false}
           startDraftNonce={customStartNonce}
         />
       ) : null}

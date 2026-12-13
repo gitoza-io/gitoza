@@ -723,7 +723,7 @@ function CaseEditorPanel({
     moreFieldItems.push({ id: "requirement", label: "Requirement" });
   }
   if (!hasTags && !forceShow.has("tags")) moreFieldItems.push({ id: "tags", label: "Tags" });
-  if (!forceShow.has("custom")) moreFieldItems.push({ id: "custom", label: "Custom field" });
+  moreFieldItems.push({ id: "custom", label: "Custom field" });
 
   const caseHeader = (
     <header className="relative z-20 border-b border-slate-200 px-3 py-3 dark:border-slate-700">
@@ -889,7 +889,7 @@ function CaseEditorPanel({
           paramValuesByKey={paramValuesByKey ?? {}}
           disabled={editorLocked}
           displayFirst
-          showAddButton={hasCustom}
+          showAddButton={false}
           startDraftNonce={customStartNonce}
         />
       ) : null}
