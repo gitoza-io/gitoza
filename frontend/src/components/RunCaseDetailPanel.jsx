@@ -210,6 +210,7 @@ function RunCaseDetailPanel({
         testCase={runCaseContent}
         repoSlug={repoSlug}
         reviewEnabled={reviewEnabled}
+        resetKey={selectedCaseId}
         suppressRepoAssignedTo
         runAssignee={runAssignee}
         onOpenTicket={onOpenTicket}

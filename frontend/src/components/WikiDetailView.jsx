@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { renderMarkdown } from "./TestCaseDetailModal";
 import UpdatedByLine from "./UpdatedByLine";
 import { MetadataFieldRead } from "./MetadataField";
@@ -6,6 +7,8 @@ import { formatWikiStatusLabel, wikiStatusValueClassName } from "../utils/wikiSt
 
 /**
  * Read-only wiki page — title, page id, markdown body.
+ *
+ * @param {unknown} [resetKey] When this identity changes, scroll resets to top.
  */
 function WikiDetailView({
   page,
@@ -14,7 +17,14 @@ function WikiDetailView({
   scrollEndContent = null,
   onOpenTicket = null,
   onOpenWikiPage = null,
+  resetKey,
 }) {
+  const scrollRef = useRef(null);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [resetKey]);
+
   if (!page) return null;
   const title = page.title || page.page_id || "Untitled";
   const pageId = page.page_id || "—";
@@ -36,7 +46,10 @@ function WikiDetailView({
           </div>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 py-3">
+      <div
+        ref={scrollRef}
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 py-3"
+      >
         <div className="flex flex-wrap items-stretch gap-2">
           <MetadataFieldRead
             label="Status"

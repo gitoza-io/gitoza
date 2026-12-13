@@ -762,6 +762,7 @@ function TicketEditorPanel({
     >
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <StickyThenScroll
+          resetKey={selectedTicketFilePath}
           stickyContent={ticketHeader}
           scrollContent={
             <>

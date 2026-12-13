@@ -73,6 +73,7 @@ function CaseReadOnlyDetailPanel({
         testCase={caseDetail}
         repoSlug={repoSlug}
         reviewEnabled={reviewEnabled}
+        resetKey={selectedCaseFilePath}
         onOpenTicket={onOpenTicket}
         onOpenWikiPage={onOpenWikiPage}
         scrollEndContent={scrollEndContent}

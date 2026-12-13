@@ -410,6 +410,7 @@ function WikiEditorPanel({
         <WikiDetailView
           page={{ ...pageDetail, body: body ?? pageDetail.body }}
           repoSlug={repoSlug}
+          resetKey={selectedPageFilePath}
           onOpenTicket={onOpenTicket}
           onOpenWikiPage={onOpenWikiPage}
           pageIdRowExtra={copyPageIdButton}
@@ -519,6 +520,7 @@ function WikiEditorPanel({
     >
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <StickyThenScroll
+          resetKey={selectedPageFilePath}
           stickyContent={wikiHeader}
           scrollContent={
             <>
