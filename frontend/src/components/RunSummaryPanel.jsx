@@ -7,6 +7,7 @@ import { useMarkdownEditor } from "../hooks/useMarkdownEditor";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
 import { renderMarkdown } from "./TestCaseDetailModal";
 import DetailPanel from "./DetailPanel";
+import MetadataMoreFields from "./MetadataMoreFields";
 import {
   METADATA_VALUE_CLS,
   METADATA_VALUE_DEFAULT_CLS,
@@ -96,6 +97,8 @@ function RunSummaryPanel({
   const [measuredDescHeight, setMeasuredDescHeight] = useState(null);
   const [commentPosting, setCommentPosting] = useState(false);
   const [addingFromCases, setAddingFromCases] = useState(false);
+  const [forceShow, setForceShow] = useState(() => new Set());
+  const [editingField, setEditingField] = useState(null);
   const gitUserName = useGitUserName(repoSlug, gitProfileVersion);
 
   const prevRunKeyRef = useRef(null);
@@ -123,6 +126,8 @@ function RunSummaryPanel({
       setLocalRequirementIds(serverReq);
       setLocalRelease(serverRelease);
       setError("");
+      setForceShow(new Set());
+      setEditingField(null);
       return;
     }
     if (!writable) return;
@@ -189,6 +194,15 @@ function RunSummaryPanel({
     () => normalizeRequirementIds(localRequirementIds),
     [localRequirementIds],
   );
+
+  const revealField = useCallback((id) => {
+    setForceShow((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    setEditingField(id);
+  }, []);
 
   const handleAutoSaveRun = useCallback(
     async (draft, runIdFromHook) => {
@@ -386,10 +400,22 @@ function RunSummaryPanel({
     onOpenTicket,
   });
 
+  const hasRelease = !!normalizeReleaseValue(localRelease);
+  const hasCovers = displayRequirementIds.length > 0;
+  const showRelease = hasRelease || forceShow.has("release");
+  const showCovers = hasCovers || forceShow.has("covers");
+  const moreFieldItems = [];
+  if (!hasRelease && !forceShow.has("release")) {
+    moreFieldItems.push({ id: "release", label: "Release" });
+  }
+  if (!hasCovers && !forceShow.has("covers")) {
+    moreFieldItems.push({ id: "covers", label: "Covers" });
+  }
+
   const runMetadataStrip = (
-    <div className="flex flex-wrap items-stretch gap-2">
+    <div className="flex flex-wrap items-stretch gap-x-1 gap-y-1">
       <MetadataInlineEditChip
-        label="Assigned to"
+        label="Assignee"
         display={
           localAssignedTo ? (
             <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
@@ -397,7 +423,11 @@ function RunSummaryPanel({
             </span>
           ) : null
         }
-        emptyLabel="—"
+        emptyDisplay="add"
+        editing={editingField === "assignee" ? true : undefined}
+        onEditingChange={(next) => {
+          if (!next && editingField === "assignee") setEditingField(null);
+        }}
       >
         {({ close }) => (
           <AssigneeInput
@@ -412,64 +442,79 @@ function RunSummaryPanel({
           />
         )}
       </MetadataInlineEditChip>
-      <MetadataLinkEditChip
-        label="Release"
-        className="min-w-[9rem]"
-        hasValue={!!normalizeReleaseValue(localRelease)}
-        linkContent={
-          <ReleaseLinkContent
-            releaseId={localRelease}
-            repoSlug={repoSlug}
-            onNavigateToRelease={onNavigateToRelease}
-          />
-        }
-      >
-        {({ close }) => (
-          <TicketReleaseInput
-            value={localRelease}
-            onChange={(id) => setLocalRelease(normalizeReleaseValue(id))}
-            onBlur={() => {
-              void flush();
-              close();
-            }}
-            repoSlug={repoSlug}
-          />
-        )}
-      </MetadataLinkEditChip>
-      <MetadataLinkEditChip
-        label="Covers"
-        className="min-w-[12rem]"
-        hasValue={displayRequirementIds.length > 0}
-        linkContent={
-          <div className="flex flex-wrap items-center gap-1">
-            {displayRequirementIds.map((id) => (
-              <TicketIdChip
-                key={id}
-                ticketId={id}
-                repoSlug={repoSlug}
-                onOpenTicket={onOpenTicket}
-                showLabel={false}
-              />
-            ))}
+      {showRelease ? (
+        <MetadataLinkEditChip
+          label="Release"
+          className="min-w-[9rem]"
+          hasValue={hasRelease}
+          emptyDisplay="add"
+          editing={editingField === "release" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "release") setEditingField(null);
+          }}
+          linkContent={
+            <ReleaseLinkContent
+              releaseId={localRelease}
+              repoSlug={repoSlug}
+              onNavigateToRelease={onNavigateToRelease}
+            />
+          }
+        >
+          {({ close }) => (
+            <TicketReleaseInput
+              value={localRelease}
+              onChange={(id) => setLocalRelease(normalizeReleaseValue(id))}
+              onBlur={() => {
+                void flush();
+                close();
+              }}
+              repoSlug={repoSlug}
+            />
+          )}
+        </MetadataLinkEditChip>
+      ) : null}
+      {showCovers ? (
+        <MetadataLinkEditChip
+          label="Covers"
+          className="min-w-[12rem]"
+          hasValue={hasCovers}
+          emptyDisplay="add"
+          editing={editingField === "covers" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "covers") setEditingField(null);
+          }}
+          linkContent={
+            <div className="flex flex-wrap items-center gap-1">
+              {displayRequirementIds.map((id) => (
+                <TicketIdChip
+                  key={id}
+                  ticketId={id}
+                  repoSlug={repoSlug}
+                  onOpenTicket={onOpenTicket}
+                  showLabel={false}
+                />
+              ))}
+            </div>
+          }
+        >
+          <div className="min-w-[14rem] space-y-1">
+            <button
+              type="button"
+              onClick={handleAddFromCases}
+              disabled={addingFromCases}
+              className="rounded px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 dark:text-indigo-400 dark:hover:bg-slate-800"
+            >
+              {addingFromCases ? "Adding…" : "Add from cases in this run"}
+            </button>
+            <TicketIdsInput
+              value={localRequirementIds}
+              onChange={(ids) => setLocalRequirementIds(normalizeRequirementIds(ids))}
+              repoSlug={repoSlug}
+            />
           </div>
-        }
-      >
-        <div className="min-w-[14rem] space-y-1">
-          <button
-            type="button"
-            onClick={handleAddFromCases}
-            disabled={addingFromCases}
-            className="rounded px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 dark:text-indigo-400 dark:hover:bg-slate-800"
-          >
-            {addingFromCases ? "Adding…" : "Add from cases in this run"}
-          </button>
-          <TicketIdsInput
-            value={localRequirementIds}
-            onChange={(ids) => setLocalRequirementIds(normalizeRequirementIds(ids))}
-            repoSlug={repoSlug}
-          />
-        </div>
-      </MetadataLinkEditChip>
+        </MetadataLinkEditChip>
+      ) : null}
+      <MetadataMoreFields items={moreFieldItems} onSelect={revealField} />
     </div>
   );
 

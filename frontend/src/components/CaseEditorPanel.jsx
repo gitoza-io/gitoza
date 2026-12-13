@@ -14,6 +14,8 @@ import {
 import TicketIdChip from "./TicketIdChip";
 import { getTagColorClass } from "../utils/tagColor";
 import DetailPanel from "./DetailPanel";
+import DetailPlainTitle from "./DetailPlainTitle";
+import MetadataMoreFields from "./MetadataMoreFields";
 import Tooltip from "./Tooltip";
 import DetailPanelEmpty from "./DetailPanelEmpty";
 import ApproveStatusBadge from "./ApproveStatusBadge";
@@ -51,9 +53,6 @@ const CASE_PRIORITY_OPTIONS = [
   { value: "medium", label: "Medium" },
   { value: "low", label: "Low" },
 ];
-
-const inlineCls =
-  "bg-transparent border-0 border-b border-transparent outline-none transition-colors focus:border-indigo-400 dark:focus:border-indigo-500";
 
 function capitalize(str) {
   if (!str) return "";
@@ -137,9 +136,13 @@ function CaseEditorPanel({
   const [saveTemplateError, setSaveTemplateError] = useState("");
   const [saveTemplateSubmitting, setSaveTemplateSubmitting] = useState(false);
   const [commentPosting, setCommentPosting] = useState(false);
+  const [forceShow, setForceShow] = useState(() => new Set());
+  const [editingField, setEditingField] = useState(null);
+  const [customStartNonce, setCustomStartNonce] = useState(0);
   const gitUserName = useGitUserName(repoSlug, gitProfileVersion);
 
   const prevInitKeyRef = useRef(null);
+  const titleInputRef = useRef(null);
   const bodyMeasureRef = useRef(null);
   const templateMenuRef = useRef(null);
   /**
@@ -185,8 +188,24 @@ function CaseEditorPanel({
     setParams(caseDetail.params ?? {});
     setBody(caseDetail.body ?? "");
     setError("");
+    setForceShow(new Set());
+    setEditingField(null);
     setFormSyncedPath(selectedCaseFilePath);
   }, [caseDetail, selectedCaseFilePath]);
+
+  const revealField = useCallback((id) => {
+    setForceShow((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    if (id === "custom") {
+      setCustomStartNonce((n) => n + 1);
+      setEditingField(null);
+      return;
+    }
+    setEditingField(id);
+  }, []);
 
   useEffect(() => {
     if (!caseDetailReady || editorLocked) {
@@ -692,20 +711,35 @@ function CaseEditorPanel({
     file_path: caseDetail?.file_path ?? selectedCaseFilePath,
   });
 
+  const normRequirementIds = normalizeRequirementIds(requirementIds);
+  const hasRequirement = normRequirementIds.length > 0;
+  const hasTags = displayTags.length > 0;
+  const hasCustom = Object.keys(params ?? {}).length > 0;
+  const showRequirement = hasRequirement || forceShow.has("requirement");
+  const showTags = hasTags || forceShow.has("tags");
+  const showCustomStrip = hasCustom || forceShow.has("custom") || customStartNonce > 0;
+  const moreFieldItems = [];
+  if (!hasRequirement && !forceShow.has("requirement")) {
+    moreFieldItems.push({ id: "requirement", label: "Requirement" });
+  }
+  if (!hasTags && !forceShow.has("tags")) moreFieldItems.push({ id: "tags", label: "Tags" });
+  if (!forceShow.has("custom")) moreFieldItems.push({ id: "custom", label: "Custom field" });
+
   const caseHeader = (
-    <header className="relative z-20 border-b border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-700 dark:bg-slate-900">
+    <header className="relative z-20 border-b border-slate-200 px-3 py-3 dark:border-slate-700">
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="text"
+        <DetailPlainTitle
+          inputRef={titleInputRef}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           placeholder="Untitled Test Case"
-          className={`${inlineCls} min-w-0 flex-1 rounded border border-indigo-200 bg-white text-lg font-bold leading-snug text-slate-900 outline-none ring-indigo-400 placeholder:text-slate-300 focus:border-indigo-400 focus:ring-2 dark:border-indigo-500/40 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-600`}
+          disabled={editorLocked}
+          aria-label="Test case title"
         />
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <span className="font-mono text-sm font-normal tracking-wide text-slate-800 dark:text-slate-100">
-          {caseId || "—"}
+        <span className="font-mono text-xs font-normal tracking-wide text-slate-500 dark:text-slate-400">
+          {caseId || ""}
         </span>
         {archivedByPath ? (
           <span
@@ -724,7 +758,7 @@ function CaseEditorPanel({
   );
 
   const caseMetadataStrip = (
-    <div className="flex flex-wrap items-stretch gap-2">
+    <div className="flex flex-wrap items-stretch gap-x-1 gap-y-1">
       <MetadataEnumChip
         label="Priority"
         value={priority}
@@ -734,34 +768,32 @@ function CaseEditorPanel({
         formatDisplay={(v) => capitalize(v)}
         disabled={editorLocked}
       />
-      <MetadataLinkEditChip
-        label="Requirement"
-        className="min-w-[12rem] max-w-full"
-        hasValue={normalizeRequirementIds(requirementIds).length > 0}
+      <MetadataInlineEditChip
+        label="Assignee"
         disabled={editorLocked}
-        linkContent={
-          <div className="flex flex-wrap items-center gap-1">
-            {normalizeRequirementIds(requirementIds).map((id) => (
-              <TicketIdChip
-                key={id}
-                ticketId={id}
-                repoSlug={repoSlug}
-                onOpenTicket={onOpenTicket}
-                showLabel={false}
-              />
-            ))}
-          </div>
+        display={
+          assignedTo ? (
+            <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
+              {assignedTo}
+            </span>
+          ) : null
         }
+        emptyDisplay="add"
+        editing={editingField === "assignee" ? true : undefined}
+        onEditingChange={(next) => {
+          if (!next && editingField === "assignee") setEditingField(null);
+        }}
       >
         {({ close }) => (
-          <TicketIdsInput
-            value={requirementIds}
-            onChange={setRequirementIds}
-            repoSlug={repoSlug}
-            disabled={editorLocked}
+          <AssigneeInput
+            value={assignedTo}
+            onChange={setAssignedTo}
+            suggestions={allUsernames ?? []}
+            placeholder="Unassigned"
+            onBlur={close}
           />
         )}
-      </MetadataLinkEditChip>
+      </MetadataInlineEditChip>
       <MetadataInlineEditChip
         label="Automated"
         disabled={editorLocked}
@@ -781,63 +813,87 @@ function CaseEditorPanel({
           />
         </label>
       </MetadataInlineEditChip>
-      <MetadataInlineEditChip
-        label="Assigned to"
-        disabled={editorLocked}
-        display={
-          assignedTo ? (
-            <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
-              {assignedTo}
-            </span>
-          ) : null
-        }
-        emptyLabel="—"
-      >
-        {({ close }) => (
-          <AssigneeInput
-            value={assignedTo}
-            onChange={setAssignedTo}
-            suggestions={allUsernames ?? []}
-            placeholder="—"
-            onBlur={close}
-          />
-        )}
-      </MetadataInlineEditChip>
-      <MetadataInlineEditChip
-        label="Tags"
-        className="min-w-[12rem]"
-        disabled={editorLocked}
-        display={
-          displayTags.length > 0 ? (
+      {showRequirement ? (
+        <MetadataLinkEditChip
+          label="Requirement"
+          className="min-w-[12rem] max-w-full"
+          hasValue={hasRequirement}
+          emptyDisplay="add"
+          disabled={editorLocked}
+          editing={editingField === "requirement" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "requirement") setEditingField(null);
+          }}
+          linkContent={
             <div className="flex flex-wrap items-center gap-1">
-              {displayTags.map((tag) => (
-                <span
-                  key={tag}
-                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
-                >
-                  {tag}
-                </span>
+              {normRequirementIds.map((id) => (
+                <TicketIdChip
+                  key={id}
+                  ticketId={id}
+                  repoSlug={repoSlug}
+                  onOpenTicket={onOpenTicket}
+                  showLabel={false}
+                />
               ))}
             </div>
-          ) : null
-        }
-        emptyLabel="—"
-      >
-        <TagsInput
-          value={displayTags}
-          onChange={handleTagsChange}
-          options={persistedTags}
+          }
+        >
+          {({ close }) => (
+            <TicketIdsInput
+              value={requirementIds}
+              onChange={setRequirementIds}
+              repoSlug={repoSlug}
+              disabled={editorLocked}
+            />
+          )}
+        </MetadataLinkEditChip>
+      ) : null}
+      {showTags ? (
+        <MetadataInlineEditChip
+          label="Tags"
+          className="min-w-[12rem]"
           disabled={editorLocked}
+          display={
+            hasTags ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {displayTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : null
+          }
+          emptyDisplay="add"
+          editing={editingField === "tags" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "tags") setEditingField(null);
+          }}
+        >
+          <TagsInput
+            value={displayTags}
+            onChange={handleTagsChange}
+            options={persistedTags}
+            disabled={editorLocked}
+          />
+        </MetadataInlineEditChip>
+      ) : null}
+      {showCustomStrip ? (
+        <CustomFieldsEditStrip
+          value={params}
+          onChange={setParams}
+          paramKeys={paramKeys ?? []}
+          paramValuesByKey={paramValuesByKey ?? {}}
+          disabled={editorLocked}
+          displayFirst
+          showAddButton={hasCustom}
+          startDraftNonce={customStartNonce}
         />
-      </MetadataInlineEditChip>
-      <CustomFieldsEditStrip
-        value={params}
-        onChange={setParams}
-        paramKeys={paramKeys ?? []}
-        paramValuesByKey={paramValuesByKey ?? {}}
-        disabled={editorLocked}
-        displayFirst
-      />
+      ) : null}
+      <MetadataMoreFields items={moreFieldItems} onSelect={revealField} disabled={editorLocked} />
     </div>
   );
 

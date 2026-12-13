@@ -37,9 +37,60 @@ function ToolbarIconTip({ label, children }) {
   );
 }
 
+function ModeToggle({ editorMode, onEditorModeChange, disabled }) {
+  if (typeof onEditorModeChange !== "function") return null;
+  return (
+    <div
+      className="flex shrink-0 items-center gap-0.5 rounded-md border border-slate-200 p-0.5 dark:border-slate-600"
+      role="group"
+      aria-label="Editor mode"
+    >
+      <Tooltip label="Read-only rendered Markdown" placement="bottom">
+        <button
+          type="button"
+          onClick={() => onEditorModeChange(MARKDOWN_EDITOR_MODES.view)}
+          disabled={disabled}
+          className={`${modeBtnBase} ${
+            editorMode === MARKDOWN_EDITOR_MODES.view ? modeBtnActive : modeBtnIdle
+          }`}
+          aria-pressed={editorMode === MARKDOWN_EDITOR_MODES.view}
+        >
+          View
+        </button>
+      </Tooltip>
+      <Tooltip label="Edit as formatted text" placement="bottom">
+        <button
+          type="button"
+          onClick={() => onEditorModeChange(MARKDOWN_EDITOR_MODES.normal)}
+          disabled={disabled}
+          className={`${modeBtnBase} ${
+            editorMode === MARKDOWN_EDITOR_MODES.normal ? modeBtnActive : modeBtnIdle
+          }`}
+          aria-pressed={editorMode === MARKDOWN_EDITOR_MODES.normal}
+        >
+          Normal
+        </button>
+      </Tooltip>
+      <Tooltip label="Edit raw Markdown" placement="bottom">
+        <button
+          type="button"
+          onClick={() => onEditorModeChange(MARKDOWN_EDITOR_MODES.markdown)}
+          disabled={disabled}
+          className={`${modeBtnBase} ${
+            editorMode === MARKDOWN_EDITOR_MODES.markdown ? modeBtnActive : modeBtnIdle
+          }`}
+          aria-pressed={editorMode === MARKDOWN_EDITOR_MODES.markdown}
+        >
+          Markdown
+        </button>
+      </Tooltip>
+    </div>
+  );
+}
+
 /**
  * Reusable Markdown format toolbar (Bold, Heading, lists, Table, …).
- * Use with useMarkdownEditor; place in sticky area so it stays visible while body scrolls.
+ * In View mode only the mode capsule is shown.
  */
 export default function MarkdownToolbar({
   onBold,
@@ -67,35 +118,51 @@ export default function MarkdownToolbar({
   onEditorModeChange = null,
 }) {
   const isViewMode = editorMode === MARKDOWN_EDITOR_MODES.view;
-  const formatDisabled = disabled || isViewMode;
+  const modeToggle = (
+    <ModeToggle
+      editorMode={editorMode}
+      onEditorModeChange={onEditorModeChange}
+      disabled={disabled}
+    />
+  );
+
+  if (isViewMode) {
+    return (
+      <div
+        className={`flex items-center justify-end border-b border-slate-200 bg-white pb-1 dark:border-slate-700 dark:bg-slate-900 ${className}`}
+      >
+        {rightContent ? (
+          <div className="mr-2 flex min-w-0 flex-1 items-center gap-2">{rightContent}</div>
+        ) : null}
+        {modeToggle}
+      </div>
+    );
+  }
+
   const blockInTable = Boolean(blockFormatsInTable);
-  const blockFmtDisabled = formatDisabled || blockInTable;
-  const headingListTip = isViewMode
-    ? "Switch to Normal or Markdown to edit"
-    : blockInTable
-      ? BLOCKED_IN_TABLE_LABEL
-      : null;
+  const blockFmtDisabled = disabled || blockInTable;
+  const headingListTip = blockInTable ? BLOCKED_IN_TABLE_LABEL : null;
 
   const imageBtn = onInsertImage ? (
     <button
       type="button"
       onClick={imageSyncBlocked ? onImageConfigureClick : onInsertImage}
-      disabled={!imageSyncBlocked && (formatDisabled || imageDisabled)}
+      disabled={!imageSyncBlocked && (disabled || imageDisabled)}
       className={`${btnCls} ${imageSyncBlocked ? "cursor-pointer opacity-40" : ""}`}
       aria-label="Insert image"
-      aria-disabled={imageSyncBlocked || formatDisabled || imageDisabled}
+      aria-disabled={imageSyncBlocked || disabled || imageDisabled}
     >
       <Image className="h-3.5 w-3.5" />
     </button>
   ) : null;
 
   const linkBtn = onInsertEntityLink ? (
-    <ToolbarIconTip label={isViewMode ? "Switch to Normal or Markdown to edit" : "Insert link"}>
+    <ToolbarIconTip label="Insert link">
       <button
         ref={entityLinkButtonRef}
         type="button"
         onClick={onInsertEntityLink}
-        disabled={formatDisabled || entityLinkDisabled}
+        disabled={disabled || entityLinkDisabled}
         className={`${btnCls} ${
           entityLinkActive
             ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300"
@@ -109,62 +176,13 @@ export default function MarkdownToolbar({
     </ToolbarIconTip>
   ) : null;
 
-  const modeToggle =
-    typeof onEditorModeChange === "function" ? (
-      <div
-        className="flex shrink-0 items-center gap-0.5 rounded-md border border-slate-200 p-0.5 dark:border-slate-600"
-        role="group"
-        aria-label="Editor mode"
-      >
-        <Tooltip label="Read-only rendered Markdown" placement="bottom">
-          <button
-            type="button"
-            onClick={() => onEditorModeChange(MARKDOWN_EDITOR_MODES.view)}
-            disabled={disabled}
-            className={`${modeBtnBase} ${
-              editorMode === MARKDOWN_EDITOR_MODES.view ? modeBtnActive : modeBtnIdle
-            }`}
-            aria-pressed={editorMode === MARKDOWN_EDITOR_MODES.view}
-          >
-            View
-          </button>
-        </Tooltip>
-        <Tooltip label="Edit as formatted text" placement="bottom">
-          <button
-            type="button"
-            onClick={() => onEditorModeChange(MARKDOWN_EDITOR_MODES.normal)}
-            disabled={disabled}
-            className={`${modeBtnBase} ${
-              editorMode === MARKDOWN_EDITOR_MODES.normal ? modeBtnActive : modeBtnIdle
-            }`}
-            aria-pressed={editorMode === MARKDOWN_EDITOR_MODES.normal}
-          >
-            Normal
-          </button>
-        </Tooltip>
-        <Tooltip label="Edit raw Markdown" placement="bottom">
-          <button
-            type="button"
-            onClick={() => onEditorModeChange(MARKDOWN_EDITOR_MODES.markdown)}
-            disabled={disabled}
-            className={`${modeBtnBase} ${
-              editorMode === MARKDOWN_EDITOR_MODES.markdown ? modeBtnActive : modeBtnIdle
-            }`}
-            aria-pressed={editorMode === MARKDOWN_EDITOR_MODES.markdown}
-          >
-            Markdown
-          </button>
-        </Tooltip>
-      </div>
-    ) : null;
-
   const tableBtn =
     typeof onInsertTable === "function" ? (
-      <ToolbarIconTip label={isViewMode ? "Switch to Normal or Markdown to edit" : "Insert table"}>
+      <ToolbarIconTip label="Insert table">
         <button
           type="button"
           onClick={onInsertTable}
-          disabled={formatDisabled}
+          disabled={disabled}
           className={btnCls}
           aria-label="Insert table"
         >
@@ -175,11 +193,11 @@ export default function MarkdownToolbar({
 
   const codeBtn =
     typeof onInsertCode === "function" ? (
-      <ToolbarIconTip label={isViewMode ? "Switch to Normal or Markdown to edit" : "Insert code"}>
+      <ToolbarIconTip label="Insert code">
         <button
           type="button"
           onClick={onInsertCode}
-          disabled={formatDisabled}
+          disabled={disabled}
           className={btnCls}
           aria-label="Insert code"
         >
@@ -190,13 +208,11 @@ export default function MarkdownToolbar({
 
   const mermaidBtn =
     typeof onInsertMermaid === "function" ? (
-      <ToolbarIconTip
-        label={isViewMode ? "Switch to Normal or Markdown to edit" : "Insert Mermaid diagram"}
-      >
+      <ToolbarIconTip label="Insert Mermaid diagram">
         <button
           type="button"
           onClick={onInsertMermaid}
-          disabled={formatDisabled}
+          disabled={disabled}
           className={btnCls}
           aria-label="Insert Mermaid diagram"
         >
@@ -209,11 +225,11 @@ export default function MarkdownToolbar({
     <div
       className={`flex items-center gap-0.5 border-b border-slate-200 bg-white pb-1 dark:border-slate-700 dark:bg-slate-900 ${className}`}
     >
-      <ToolbarIconTip label={isViewMode ? "Switch to Normal or Markdown to edit" : "Bold"}>
+      <ToolbarIconTip label="Bold">
         <button
           type="button"
           onClick={onBold}
-          disabled={formatDisabled}
+          disabled={disabled}
           className={btnCls}
           aria-label="Bold"
         >

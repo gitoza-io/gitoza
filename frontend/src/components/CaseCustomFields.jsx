@@ -230,9 +230,10 @@ export function CustomFieldEdit({
             className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}
             title={value ?? ""}
           >
-            {value || "—"}
+            {value || ""}
           </span>
         }
+        emptyDisplay="add"
       >
         {editor}
       </MetadataInlineEditChip>
@@ -253,6 +254,10 @@ export function CustomFieldsEditStrip({
   disabled = false,
   /** Display-first chips (click to edit) instead of always-open inputs. */
   displayFirst = false,
+  /** When false, hide the trailing Add field chip (caller opens draft via startDraft). */
+  showAddButton = true,
+  /** Bump to force-open the add-field draft composer. */
+  startDraftNonce = 0,
 }) {
   const [draftOpen, setDraftOpen] = useState(false);
   const [duplicateKeyError, setDuplicateKeyError] = useState("");
@@ -278,6 +283,15 @@ export function CustomFieldsEditStrip({
     setDraftOpen(false);
     setDuplicateKeyError("");
   }, [value]);
+
+  useEffect(() => {
+    if (!startDraftNonce) return;
+    if (disabled) return;
+    shouldFocusDraftRef.current = true;
+    draftKeyRef.current += 1;
+    setDraftOpen(true);
+    setDuplicateKeyError("");
+  }, [startDraftNonce, disabled]);
 
   const emitParams = useCallback(
     (next) => {
@@ -350,7 +364,11 @@ export function CustomFieldsEditStrip({
     [value, emitParams],
   );
 
-  const showEmptyLabel = savedEntries.length === 0 && !draftOpen;
+  const showEmptyLabel = savedEntries.length === 0 && !draftOpen && showAddButton;
+
+  if (savedEntries.length === 0 && !draftOpen && !showAddButton) {
+    return null;
+  }
 
   return (
     <>
@@ -382,20 +400,22 @@ export function CustomFieldsEditStrip({
         />
       ) : null}
 
-      <div className={`${METADATA_CHIP_CLS} !inline-flex`}>
-        {showEmptyLabel ? (
-          <span className={METADATA_LABEL_CLS}>Custom fields</span>
-        ) : null}
-        <button
-          type="button"
-          onClick={handleStartDraft}
-          disabled={disabled || draftOpen}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
-        >
-          <Plus className="h-3 w-3" />
-          Add field
-        </button>
-      </div>
+      {showAddButton ? (
+        <div className={`${METADATA_CHIP_CLS} !inline-flex`}>
+          {showEmptyLabel ? (
+            <span className={METADATA_LABEL_CLS}>Custom fields</span>
+          ) : null}
+          <button
+            type="button"
+            onClick={handleStartDraft}
+            disabled={disabled || draftOpen}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+          >
+            <Plus className="h-3 w-3" />
+            Add field
+          </button>
+        </div>
+      ) : null}
     </>
   );
 }

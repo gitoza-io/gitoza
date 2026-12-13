@@ -3,6 +3,7 @@ import { Check, ClipboardCopy } from "lucide-react";
 import UpdatedByLine from "./UpdatedByLine";
 import { MetadataEnumChip, MetadataFieldRead } from "./MetadataField";
 import DetailPanel from "./DetailPanel";
+import DetailPlainTitle from "./DetailPlainTitle";
 import Tooltip from "./Tooltip";
 import MarkdownToolbar from "./MarkdownToolbar";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
@@ -22,9 +23,6 @@ import { DEBOUNCE_MS } from "../constants/autoSave";
 import { registerAutoSaveFlush } from "../utils/autoSaveFlushRegistry";
 import { getReleaseTicketBreakdown, updateRelease } from "../services/api";
 import ReleaseLinkedRuns from "./ReleaseLinkedRuns";
-
-const inlineCls =
-  "bg-transparent border-0 border-b border-transparent outline-none transition-colors focus:border-indigo-400 dark:focus:border-indigo-500";
 
 const RELEASE_STATUS_OPTIONS = [
   { value: "open", label: "Open" },
@@ -70,6 +68,7 @@ export default function ReleaseSummaryPanel({
   const [breakdownLoading, setBreakdownLoading] = useState(false);
   const [breakdownError, setBreakdownError] = useState(null);
   const bodyMeasureRef = useRef(null);
+  const nameInputRef = useRef(null);
   const prevInitKeyRef = useRef(null);
   const copyTimerRef = useRef(null);
 
@@ -309,20 +308,20 @@ export default function ReleaseSummaryPanel({
   });
 
   const releaseHeader = (
-    <header className="relative z-20 border-b border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-700 dark:bg-slate-900">
+    <header className="relative z-20 border-b border-slate-200 px-3 py-3 dark:border-slate-700">
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="text"
+        <DetailPlainTitle
+          inputRef={nameInputRef}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={setName}
           placeholder="Untitled release"
-          className={`${inlineCls} min-w-0 flex-1 rounded border border-indigo-200 bg-white text-lg font-bold leading-snug text-slate-900 outline-none ring-indigo-400 placeholder:text-slate-300 focus:border-indigo-400 focus:ring-2 dark:border-indigo-500/40 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-600`}
+          aria-label="Release name"
         />
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <div className="flex items-center gap-0.5">
-          <span className="font-mono text-sm font-normal tracking-wide text-slate-800 dark:text-slate-100">
-            {releaseDetail.release_id || "—"}
+          <span className="font-mono text-xs font-normal tracking-wide text-slate-500 dark:text-slate-400">
+            {releaseDetail.release_id || ""}
           </span>
           {copyReleaseIdButton}
         </div>
@@ -337,7 +336,7 @@ export default function ReleaseSummaryPanel({
   );
 
   const metadataStrip = (
-    <div className="flex flex-wrap items-stretch gap-2">
+    <div className="flex flex-wrap items-stretch gap-x-1 gap-y-1">
       <MetadataFieldRead label="Project" value={releaseDetail.project || "—"} />
       <MetadataEnumChip
         label="Status"

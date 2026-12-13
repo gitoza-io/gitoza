@@ -3,6 +3,7 @@ import { Check, ClipboardCopy, Ticket } from "lucide-react";
 import CommentStream from "./CommentStream";
 import DetailPanel from "./DetailPanel";
 import DetailPanelEmpty from "./DetailPanelEmpty";
+import DetailPlainTitle from "./DetailPlainTitle";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
 import MarkdownToolbar from "./MarkdownToolbar";
 import StickyThenScroll from "./StickyThenScroll";
@@ -17,6 +18,7 @@ import TicketReleaseInput from "./TicketReleaseInput";
 import TicketIdChip from "./TicketIdChip";
 import { ReleaseLinkContent } from "./ReleaseChip";
 import EntityLinkPicker from "./EntityLinkPicker";
+import MetadataMoreFields from "./MetadataMoreFields";
 import {
   METADATA_VALUE_CLS,
   METADATA_VALUE_DEFAULT_CLS,
@@ -60,9 +62,6 @@ function capitalize(str) {
   if (!str) return "";
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
-
-const inlineCls =
-  "bg-transparent border-0 border-b border-transparent outline-none transition-colors focus:border-indigo-400 dark:focus:border-indigo-500";
 
 const normalizeParamsRecord = (params) => {
   const entries = Object.entries(params ?? {})
@@ -142,6 +141,10 @@ function TicketEditorPanel({
   const pendingLinkSelectionRef = useRef(null);
   const [entityLinkPickerOpen, setEntityLinkPickerOpen] = useState(false);
   const [copiedTicketId, setCopiedTicketId] = useState(false);
+  /** Optional fields forced visible via More (release|parent|tags|custom). */
+  const [forceShow, setForceShow] = useState(() => new Set());
+  const [editingField, setEditingField] = useState(null);
+  const [customStartNonce, setCustomStartNonce] = useState(0);
   const gitUserName = useGitUserName(repoSlug, gitProfileVersion);
 
   const ticketDetailReady =
@@ -179,6 +182,8 @@ function TicketEditorPanel({
     setBody(ticketDetail.body ?? "");
     setError("");
     setCopiedTicketId(false);
+    setForceShow(new Set());
+    setEditingField(null);
     setFormSyncedPath(selectedTicketFilePath);
   }, [ticketDetail, selectedTicketFilePath, ticketDetailLoadGeneration]);
 
@@ -192,37 +197,29 @@ function TicketEditorPanel({
     }
   }, [ticketDetail?.ticket_id, ticketId]);
 
-  // After create: focus title and select placeholder once form is ready.
+  const titleShouldAutoFocus =
+    !!autoFocusTitlePath &&
+    ticketDetailReady &&
+    selectedTicketFilePath === autoFocusTitlePath;
+
   useEffect(() => {
-    if (
-      !autoFocusTitlePath ||
-      !ticketDetailReady ||
-      selectedTicketFilePath !== autoFocusTitlePath
-    ) {
-      return undefined;
-    }
-    let cancelled = false;
-    const id = requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (cancelled) return;
-        const el = titleInputRef.current;
-        if (el) {
-          el.focus();
-          el.select();
-        }
-        onTitleFocused?.();
-      });
+    if (!titleShouldAutoFocus) return;
+    onTitleFocused?.();
+  }, [titleShouldAutoFocus, onTitleFocused]);
+
+  const revealField = useCallback((id) => {
+    setForceShow((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
     });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(id);
-    };
-  }, [
-    autoFocusTitlePath,
-    ticketDetailReady,
-    selectedTicketFilePath,
-    onTitleFocused,
-  ]);
+    if (id === "custom") {
+      setCustomStartNonce((n) => n + 1);
+      setEditingField(null);
+      return;
+    }
+    setEditingField(id);
+  }, []);
 
   useEffect(() => {
     if (!bodyMeasureRef.current) return;
@@ -485,6 +482,19 @@ function TicketEditorPanel({
     />
   ) : null;
 
+  const hasRelease = !!(release || "").trim();
+  const hasParent = !!(parent || "").trim();
+  const hasTags = displayTags.length > 0;
+  const hasCustom = Object.keys(params ?? {}).length > 0;
+  const moreFieldItems = useMemo(() => {
+    const items = [];
+    if (!hasRelease && !forceShow.has("release")) items.push({ id: "release", label: "Release" });
+    if (!hasParent && !forceShow.has("parent")) items.push({ id: "parent", label: "Parent" });
+    if (!hasTags && !forceShow.has("tags")) items.push({ id: "tags", label: "Tags" });
+    if (!forceShow.has("custom")) items.push({ id: "custom", label: "Custom field" });
+    return items;
+  }, [hasRelease, hasParent, hasTags, forceShow]);
+
   if (selectedTicketFilePath && ticketDetailLoading && !ticketDetail) {
     return (
       <DetailPanel>
@@ -552,22 +562,28 @@ function TicketEditorPanel({
     onOpenWikiPage,
   });
 
+  const showType = !!(ticketType || "").trim();
+  const showRelease = hasRelease || forceShow.has("release");
+  const showParent = hasParent || forceShow.has("parent");
+  const showTags = hasTags || forceShow.has("tags");
+  const showCustomStrip = hasCustom || forceShow.has("custom") || customStartNonce > 0;
+
   const ticketHeader = (
-    <header className="relative z-20 border-b border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-700 dark:bg-slate-900">
+    <header className="relative z-20 border-b border-slate-200 px-3 py-3 dark:border-slate-700">
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={titleInputRef}
-          type="text"
+        <DetailPlainTitle
+          inputRef={titleInputRef}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           placeholder="Untitled ticket"
-          className={`${inlineCls} min-w-0 flex-1 rounded border border-indigo-200 bg-white text-lg font-bold leading-snug text-slate-900 outline-none ring-indigo-400 placeholder:text-slate-300 focus:border-indigo-400 focus:ring-2 dark:border-indigo-500/40 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-600`}
+          autoFocus={titleShouldAutoFocus}
+          aria-label="Ticket title"
         />
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <div className="flex items-center gap-0.5">
-          <span className="font-mono text-sm font-normal tracking-wide text-slate-800 dark:text-slate-100">
-            {ticketId || "—"}
+          <span className="font-mono text-xs font-normal tracking-wide text-slate-500 dark:text-slate-400">
+            {ticketId || ""}
           </span>
           {copyTicketIdButton}
         </div>
@@ -579,14 +595,16 @@ function TicketEditorPanel({
   );
 
   const ticketMetadataStrip = (
-    <div className="flex flex-wrap items-stretch gap-2">
-      <MetadataEnumChip
-        label="Type"
-        value={ticketType}
-        options={TICKET_TYPE_OPTIONS}
-        onChange={setTicketType}
-        formatDisplay={(v) => capitalize(v)}
-      />
+    <div className="flex flex-wrap items-stretch gap-x-1 gap-y-1">
+      {showType ? (
+        <MetadataEnumChip
+          label="Type"
+          value={ticketType}
+          options={TICKET_TYPE_OPTIONS}
+          onChange={setTicketType}
+          formatDisplay={(v) => capitalize(v)}
+        />
+      ) : null}
       <MetadataEnumChip
         label="Status"
         value={status}
@@ -603,7 +621,7 @@ function TicketEditorPanel({
         formatDisplay={(v) => capitalize(v)}
       />
       <MetadataInlineEditChip
-        label="Assigned to"
+        label="Assignee"
         display={
           assignedTo ? (
             <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
@@ -611,96 +629,125 @@ function TicketEditorPanel({
             </span>
           ) : null
         }
-        emptyLabel="—"
+        emptyDisplay="add"
+        editing={editingField === "assignee" ? true : undefined}
+        onEditingChange={(next) => {
+          if (!next && editingField === "assignee") setEditingField(null);
+        }}
       >
         {({ close }) => (
           <AssigneeInput
             value={assignedTo}
             onChange={setAssignedTo}
             suggestions={allUsernames ?? []}
-            placeholder="—"
+            placeholder="Unassigned"
             onBlur={close}
           />
         )}
       </MetadataInlineEditChip>
-      <MetadataLinkEditChip
-        label="Release"
-        className="min-w-[9rem]"
-        hasValue={!!(release || "").trim()}
-        linkContent={
-          <ReleaseLinkContent
-            releaseId={release}
-            repoSlug={repoSlug}
-            onNavigateToRelease={onNavigateToRelease}
-          />
-        }
-      >
-        {({ close }) => (
-          <TicketReleaseInput
-            value={release}
-            onChange={setRelease}
-            onBlur={() => {
-              void flush();
-              close();
-            }}
-            repoSlug={repoSlug}
-            project={ticketProject}
-          />
-        )}
-      </MetadataLinkEditChip>
-      <MetadataLinkEditChip
-        label="Parent"
-        className="min-w-[9rem]"
-        hasValue={!!(parent || "").trim()}
-        linkContent={
-          <TicketIdChip
-            ticketId={parent}
-            repoSlug={repoSlug}
-            onOpenTicket={onOpenTicket}
-            showLabel={false}
-          />
-        }
-      >
-        {({ close }) => (
-          <TicketParentInput
-            value={parent}
-            onChange={(v) => {
-              setParent(v);
-              if (!(v || "").trim()) close();
-            }}
-            repoSlug={repoSlug}
-            excludeTicketId={ticketId}
-          />
-        )}
-      </MetadataLinkEditChip>
-      <MetadataInlineEditChip
-        label="Tags"
-        className="min-w-[12rem]"
-        display={
-          displayTags.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1">
-              {displayTags.map((tag) => (
-                <span
-                  key={tag}
-                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          ) : null
-        }
-        emptyLabel="—"
-      >
-        <TagsInput value={displayTags} onChange={handleTagsChange} options={persistedTags} />
-      </MetadataInlineEditChip>
-      <CustomFieldsEditStrip
-        value={params}
-        onChange={setParams}
-        paramKeys={paramKeys ?? []}
-        paramValuesByKey={paramValuesByKey ?? {}}
-        displayFirst
-      />
+      {showRelease ? (
+        <MetadataLinkEditChip
+          label="Release"
+          className="min-w-[9rem]"
+          hasValue={hasRelease}
+          emptyDisplay="add"
+          editing={editingField === "release" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "release") setEditingField(null);
+          }}
+          linkContent={
+            <ReleaseLinkContent
+              releaseId={release}
+              repoSlug={repoSlug}
+              onNavigateToRelease={onNavigateToRelease}
+            />
+          }
+        >
+          {({ close }) => (
+            <TicketReleaseInput
+              value={release}
+              onChange={setRelease}
+              onBlur={() => {
+                void flush();
+                close();
+              }}
+              repoSlug={repoSlug}
+              project={ticketProject}
+            />
+          )}
+        </MetadataLinkEditChip>
+      ) : null}
+      {showParent ? (
+        <MetadataLinkEditChip
+          label="Parent"
+          className="min-w-[9rem]"
+          hasValue={hasParent}
+          emptyDisplay="add"
+          editing={editingField === "parent" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "parent") setEditingField(null);
+          }}
+          linkContent={
+            <TicketIdChip
+              ticketId={parent}
+              repoSlug={repoSlug}
+              onOpenTicket={onOpenTicket}
+              showLabel={false}
+            />
+          }
+        >
+          {({ close }) => (
+            <TicketParentInput
+              value={parent}
+              onChange={(v) => {
+                setParent(v);
+                if (!(v || "").trim()) close();
+              }}
+              repoSlug={repoSlug}
+              excludeTicketId={ticketId}
+            />
+          )}
+        </MetadataLinkEditChip>
+      ) : null}
+      {showTags ? (
+        <MetadataInlineEditChip
+          label="Tags"
+          className="min-w-[12rem]"
+          display={
+            hasTags ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {displayTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : null
+          }
+          emptyDisplay="add"
+          editing={editingField === "tags" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "tags") setEditingField(null);
+          }}
+        >
+          <TagsInput value={displayTags} onChange={handleTagsChange} options={persistedTags} />
+        </MetadataInlineEditChip>
+      ) : null}
+      {showCustomStrip ? (
+        <CustomFieldsEditStrip
+          value={params}
+          onChange={setParams}
+          paramKeys={paramKeys ?? []}
+          paramValuesByKey={paramValuesByKey ?? {}}
+          displayFirst
+          showAddButton={hasCustom}
+          startDraftNonce={customStartNonce}
+        />
+      ) : null}
+      <MetadataMoreFields items={moreFieldItems} onSelect={revealField} />
     </div>
   );
 

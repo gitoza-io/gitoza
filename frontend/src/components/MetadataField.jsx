@@ -6,22 +6,31 @@ import {
   SORT_OPTION_ROW_CLASS,
 } from "./SortDropdown";
 
+/** Idle property cell: no card chrome. */
 export const METADATA_CHIP_CLS =
-  "inline-flex min-w-[6rem] max-w-full flex-col self-stretch gap-0.5 rounded-md border border-slate-200/90 bg-slate-100 px-2.5 py-1.5 shadow-sm transition-colors dark:border-slate-600/80 dark:bg-slate-800/90";
+  "inline-flex min-w-[5.5rem] max-w-full flex-col self-stretch gap-0.5 rounded-md border border-transparent bg-transparent px-1.5 py-1 transition-colors";
 
+/** Interactive idle: light hover wash only. */
 export const METADATA_CHIP_INTERACTIVE_CLS =
-  `${METADATA_CHIP_CLS} group/meta cursor-pointer hover:border-slate-300 hover:bg-slate-50 dark:hover:border-slate-500 dark:hover:bg-slate-800`;
+  `${METADATA_CHIP_CLS} group/meta cursor-pointer hover:bg-slate-100/80 dark:hover:bg-slate-800/70`;
+
+/** Compact surface while editing / open. */
+export const METADATA_CHIP_EDITING_CLS =
+  "inline-flex min-w-[5.5rem] max-w-full flex-col self-stretch gap-0.5 rounded-md border border-slate-200/90 bg-slate-50 px-1.5 py-1 shadow-sm dark:border-slate-600/80 dark:bg-slate-800/90";
 
 export const METADATA_LABEL_CLS =
-  "text-[11px] font-semibold leading-none tracking-wide text-slate-600 dark:text-slate-300";
+  "text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400";
 
 export const METADATA_VALUE_CLS =
-  "truncate text-[13px] font-bold leading-tight";
+  "truncate text-[13px] font-semibold leading-tight";
 
 export const METADATA_VALUE_DEFAULT_CLS = "text-slate-900 dark:text-slate-50";
 
+export const METADATA_VALUE_ADD_CLS =
+  "truncate text-[13px] font-medium leading-tight text-slate-400 dark:text-slate-500";
+
 export const METADATA_VALUE_SLOT_CLS =
-  "flex min-h-[1.375rem] flex-1 items-center min-w-0";
+  "flex min-h-[1.25rem] flex-1 items-center min-w-0";
 
 export const METADATA_EDIT_SLOT_CLS =
   "flex min-h-[2rem] flex-1 items-center min-w-0";
@@ -35,6 +44,15 @@ const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
 
 const EDIT_PENCIL_CLS =
   "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 opacity-0 transition group-hover/meta:opacity-100 group-focus-within/meta:opacity-100 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-100";
+
+/**
+ * Default empty trigger text for interactive chips (`+ Label`).
+ * @param {string} label
+ */
+export function metadataAddLabel(label) {
+  const name = String(label ?? "").trim();
+  return name ? `+ ${name}` : "+";
+}
 
 /**
  * Read-only metadata chip: label on top, value or custom content below.
@@ -72,7 +90,7 @@ export function MetadataFieldEdit({ label, children, className = "" }) {
   if (!label) return null;
 
   return (
-    <div className={`${METADATA_CHIP_CLS} ${className}`.trim()}>
+    <div className={`${METADATA_CHIP_EDITING_CLS} ${className}`.trim()}>
       <span className={METADATA_LABEL_CLS}>{label}</span>
       <div className={METADATA_EDIT_SLOT_CLS}>{children}</div>
     </div>
@@ -87,7 +105,10 @@ export function MetadataDisplayEditChip({
   className = "",
   display = null,
   displayClassName = "",
-  emptyLabel = "—",
+  /** @deprecated Prefer emptyDisplay="add" */
+  emptyLabel = null,
+  /** "add" → `+ Label`; "omit" → blank; string → custom empty text */
+  emptyDisplay = "add",
   children = null,
   editing: editingProp = null,
   onEditingChange = null,
@@ -116,9 +137,18 @@ export function MetadataDisplayEditChip({
 
   if (!label) return null;
 
+  const resolvedEmpty =
+    emptyLabel != null
+      ? emptyLabel
+      : emptyDisplay === "omit"
+        ? ""
+        : emptyDisplay === "add" || emptyDisplay == null
+          ? metadataAddLabel(label)
+          : String(emptyDisplay);
+
   if (editing) {
     return (
-      <div className={`${METADATA_CHIP_CLS} ${className}`.trim()}>
+      <div className={`${METADATA_CHIP_EDITING_CLS} ${className}`.trim()}>
         <span className={METADATA_LABEL_CLS}>{label}</span>
         <div className={METADATA_EDIT_SLOT_CLS}>{children}</div>
       </div>
@@ -157,9 +187,13 @@ export function MetadataDisplayEditChip({
       <div className={METADATA_VALUE_SLOT_CLS}>
         {display ?? (
           <span
-            className={`${METADATA_VALUE_CLS} ${displayClassName || METADATA_VALUE_DEFAULT_CLS}`.trim()}
+            className={
+              resolvedEmpty.startsWith("+")
+                ? METADATA_VALUE_ADD_CLS
+                : `${METADATA_VALUE_CLS} ${displayClassName || METADATA_VALUE_DEFAULT_CLS}`.trim()
+            }
           >
-            {emptyLabel}
+            {resolvedEmpty}
           </span>
         )}
       </div>
@@ -169,18 +203,6 @@ export function MetadataDisplayEditChip({
 
 /**
  * Enum chip: display value, click opens popover listbox (tree-status style).
- *
- * @param {{
- *   label: string,
- *   value: string,
- *   options: { value: string, label: string, icon?: import('react').ComponentType, iconClass?: string }[],
- *   onChange: (next: string) => void,
- *   valueClassName?: string,
- *   formatDisplay?: (value: string, option?: object) => string,
- *   disabled?: boolean,
- *   className?: string,
- *   align?: 'left'|'right',
- * }} props
  */
 export function MetadataEnumChip({
   label,
@@ -200,7 +222,7 @@ export function MetadataEnumChip({
   const displayText =
     typeof formatDisplay === "function"
       ? formatDisplay(value, active)
-      : active?.label ?? value ?? "—";
+      : active?.label ?? value ?? metadataAddLabel(label);
   const ActiveIcon = active?.icon ?? null;
 
   const handleSelect = (next) => {
@@ -213,7 +235,13 @@ export function MetadataEnumChip({
   return (
     <div
       ref={triggerRef}
-      className={`${disabled ? METADATA_CHIP_CLS : METADATA_CHIP_INTERACTIVE_CLS} ${className}`.trim()}
+      className={`${
+        disabled
+          ? METADATA_CHIP_CLS
+          : open
+            ? METADATA_CHIP_EDITING_CLS
+            : METADATA_CHIP_INTERACTIVE_CLS
+      } ${className}`.trim()}
       role="button"
       tabIndex={disabled ? -1 : 0}
       aria-haspopup="listbox"
@@ -297,32 +325,35 @@ export function MetadataEnumChip({
 
 /**
  * Inline edit chip: click display to mount editor children; Esc closes.
- * Call `onRequestClose` from children (e.g. blur) to leave edit mode.
  */
 export function MetadataInlineEditChip({
   label,
   className = "",
   display = null,
   displayClassName = "",
-  emptyLabel = "—",
+  emptyLabel = null,
+  emptyDisplay = "add",
   disabled = false,
   children,
+  editing: editingProp = null,
+  onEditingChange = null,
 }) {
-  const [editing, setEditing] = useState(false);
+  const [internalEditing, setInternalEditing] = useState(false);
+  const controlled = typeof editingProp === "boolean";
+  const editing = controlled ? editingProp : internalEditing;
+  const setEditing = (next) => {
+    if (!controlled) setInternalEditing(next);
+    onEditingChange?.(next);
+  };
 
   return (
     <MetadataDisplayEditChip
       label={label}
       className={className}
-      display={
-        display ?? (
-          <span
-            className={`${METADATA_VALUE_CLS} ${displayClassName || METADATA_VALUE_DEFAULT_CLS}`.trim()}
-          >
-            {emptyLabel}
-          </span>
-        )
-      }
+      display={display}
+      displayClassName={displayClassName}
+      emptyLabel={emptyLabel}
+      emptyDisplay={emptyDisplay}
       editing={editing}
       onEditingChange={setEditing}
       disabled={disabled}
@@ -342,12 +373,30 @@ export function MetadataLinkEditChip({
   label,
   className = "",
   linkContent = null,
-  emptyLabel = "—",
+  emptyLabel = null,
+  emptyDisplay = "add",
   hasValue = false,
   disabled = false,
   children,
+  editing: editingProp = null,
+  onEditingChange = null,
 }) {
-  const [editing, setEditing] = useState(false);
+  const [internalEditing, setInternalEditing] = useState(false);
+  const controlled = typeof editingProp === "boolean";
+  const editing = controlled ? editingProp : internalEditing;
+  const setEditing = (next) => {
+    if (!controlled) setInternalEditing(next);
+    onEditingChange?.(next);
+  };
+
+  const resolvedEmpty =
+    emptyLabel != null
+      ? emptyLabel
+      : emptyDisplay === "omit"
+        ? ""
+        : emptyDisplay === "add" || emptyDisplay == null
+          ? metadataAddLabel(label)
+          : String(emptyDisplay);
 
   if (editing) {
     return (
@@ -367,19 +416,27 @@ export function MetadataLinkEditChip({
   }
 
   return (
-    <div
-      className={`${METADATA_CHIP_CLS} group/meta ${className}`.trim()}
-    >
+    <div className={`${METADATA_CHIP_CLS} group/meta ${className}`.trim()}>
       <span className={METADATA_LABEL_CLS}>{label}</span>
       <div className={`${METADATA_VALUE_SLOT_CLS} gap-1`}>
         <div className="min-w-0 flex-1">
-          {hasValue ? linkContent : (
-            <span className={`${METADATA_VALUE_CLS} text-slate-400 dark:text-slate-500`}>
-              {emptyLabel}
-            </span>
+          {hasValue ? (
+            linkContent
+          ) : (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`${METADATA_VALUE_ADD_CLS} hover:text-slate-600 dark:hover:text-slate-300`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!disabled) setEditing(true);
+              }}
+            >
+              {resolvedEmpty}
+            </button>
           )}
         </div>
-        {!disabled ? (
+        {!disabled && hasValue ? (
           <button
             type="button"
             className={EDIT_PENCIL_CLS}

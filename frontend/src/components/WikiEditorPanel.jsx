@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ClipboardCopy } from "lucide-react";
 import DetailPanel from "./DetailPanel";
+import DetailPlainTitle from "./DetailPlainTitle";
 import DetailPanelEmpty from "./DetailPanelEmpty";
+import MetadataMoreFields from "./MetadataMoreFields";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
 import MarkdownToolbar from "./MarkdownToolbar";
 import StickyThenScroll from "./StickyThenScroll";
@@ -30,9 +32,6 @@ import {
 import TagsInput from "./TagsInput";
 import { getTagColorClass } from "../utils/tagColor";
 import { WIKI_STATUS_OPTIONS, formatWikiStatusLabel, wikiStatusValueClassName } from "../utils/wikiStatus";
-
-const inlineCls =
-  "bg-transparent border-0 border-b border-transparent outline-none transition-colors focus:border-indigo-400 dark:focus:border-indigo-500";
 
 const normalizeWikiDraft = (d) => ({
   title: (d.title || "").trim(),
@@ -68,6 +67,8 @@ function WikiEditorPanel({
   const [measuredBodyHeight, setMeasuredBodyHeight] = useState(null);
   const [copiedPageId, setCopiedPageId] = useState(false);
   const [entityLinkPickerOpen, setEntityLinkPickerOpen] = useState(false);
+  const [forceShow, setForceShow] = useState(() => new Set());
+  const [editingField, setEditingField] = useState(null);
   const prevInitKeyRef = useRef(null);
   const bodyMeasureRef = useRef(null);
   const titleInputRef = useRef(null);
@@ -108,8 +109,19 @@ function WikiEditorPanel({
     setStatus(pageDetail.status ?? "draft");
     setError("");
     setCopiedPageId(false);
+    setForceShow(new Set());
+    setEditingField(null);
     setFormSyncedPath(selectedPageFilePath);
   }, [pageDetail, selectedPageFilePath, pageDetailLoadGeneration]);
+
+  const revealField = useCallback((id) => {
+    setForceShow((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    setEditingField(id);
+  }, []);
 
   useEffect(() => {
     if (!pageDetailReady || readOnly || !bodyMeasureRef.current) return;
@@ -414,22 +426,26 @@ function WikiEditorPanel({
     onOpenWikiPage,
   });
 
+  const hasTags = displayTags.length > 0;
+  const showTags = hasTags || forceShow.has("tags");
+  const moreFieldItems =
+    !hasTags && !forceShow.has("tags") ? [{ id: "tags", label: "Tags" }] : [];
+
   const wikiHeader = (
-    <header className="relative z-20 border-b border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-700 dark:bg-slate-900">
+    <header className="relative z-20 border-b border-slate-200 px-3 py-3 dark:border-slate-700">
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={titleInputRef}
-          type="text"
+        <DetailPlainTitle
+          inputRef={titleInputRef}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           placeholder="Untitled page"
-          className={`${inlineCls} min-w-0 flex-1 rounded border border-indigo-200 bg-white text-lg font-bold leading-snug text-slate-900 outline-none ring-indigo-400 placeholder:text-slate-300 focus:border-indigo-400 focus:ring-2 dark:border-indigo-500/40 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-600`}
+          aria-label="Wiki page title"
         />
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <div className="flex items-center gap-0.5">
-          <span className="font-mono text-sm font-normal tracking-wide text-slate-800 dark:text-slate-100">
-            {pageId || "—"}
+          <span className="font-mono text-xs font-normal tracking-wide text-slate-500 dark:text-slate-400">
+            {pageId || ""}
           </span>
           {copyPageIdButton}
         </div>
@@ -446,7 +462,7 @@ function WikiEditorPanel({
   const statusKey = String(status ?? "draft").trim().toLowerCase();
 
   const wikiMetadataStrip = (
-    <div className="flex flex-wrap items-stretch gap-2">
+    <div className="flex flex-wrap items-stretch gap-x-1 gap-y-1">
       <MetadataEnumChip
         label="Status"
         value={status}
@@ -456,33 +472,40 @@ function WikiEditorPanel({
         valueClassName={wikiStatusValueClassName(statusKey)}
         disabled={readOnly}
       />
-      <MetadataInlineEditChip
-        label="Tags"
-        className="min-w-[12rem]"
-        disabled={readOnly}
-        display={
-          displayTags.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1">
-              {displayTags.map((tag) => (
-                <span
-                  key={tag}
-                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          ) : null
-        }
-        emptyLabel="—"
-      >
-        <TagsInput
-          value={displayTags}
-          onChange={handleTagsChange}
-          options={persistedTags}
+      {showTags ? (
+        <MetadataInlineEditChip
+          label="Tags"
+          className="min-w-[12rem]"
           disabled={readOnly}
-        />
-      </MetadataInlineEditChip>
+          display={
+            hasTags ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {displayTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : null
+          }
+          emptyDisplay="add"
+          editing={editingField === "tags" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "tags") setEditingField(null);
+          }}
+        >
+          <TagsInput
+            value={displayTags}
+            onChange={handleTagsChange}
+            options={persistedTags}
+            disabled={readOnly}
+          />
+        </MetadataInlineEditChip>
+      ) : null}
+      <MetadataMoreFields items={moreFieldItems} onSelect={revealField} disabled={readOnly} />
     </div>
   );
 
