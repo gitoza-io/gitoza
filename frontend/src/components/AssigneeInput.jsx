@@ -248,8 +248,7 @@ export default function AssigneeInput({
                 }
               }
               const canonical = canonicalAssignee(value, suggestions);
-              if (canonical !== (value || "")) onChange?.(canonical);
-              setOpen(false);
+              pick(canonical);
               return;
             }
             if (e.key === "Escape") {
