@@ -18,6 +18,9 @@ import { paramValuesForKey } from "../utils/caseFilters";
 const FIELD_VALUE_INPUT_CLS = `${METADATA_EDIT_INPUT_CLS} ${METADATA_EDIT_INPUT_DEFAULT_CLS}`;
 const FIELD_COMBOBOX_CLS =
   "w-24 min-w-[4.5rem] rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 dark:focus:border-indigo-500 dark:focus:ring-indigo-500";
+/** Assignee/Release-shaped field inside metadata popovers. */
+const FIELD_POPOVER_INPUT_CLS =
+  "box-border h-8 min-h-[2rem] w-full min-w-[11rem] rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-400/40 dark:border-slate-500 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/30";
 const PARAM_SUGGESTION_LIMIT = 50;
 
 export function sortCustomFieldEntries(params) {
@@ -53,6 +56,8 @@ export function FieldCombobox({
   duplicateError = "",
   className = FIELD_COMBOBOX_CLS,
   maxSuggestions = 6,
+  /** When true, suggestions render under the input (metadata popover); no portal. */
+  embedded = false,
 }) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef(null);
@@ -74,7 +79,7 @@ export function FieldCombobox({
   const showDropdown = open && !disabled && suggestions.length > 0;
 
   const updateDropdownPosition = useCallback(() => {
-    if (!anchorRef.current) return;
+    if (embedded || !anchorRef.current) return;
     const rect = anchorRef.current.getBoundingClientRect();
     setDropdownStyle({
       position: "fixed",
@@ -83,10 +88,10 @@ export function FieldCombobox({
       minWidth: Math.max(rect.width, 128),
       zIndex: 50,
     });
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
-    if (!showDropdown) {
+    if (embedded || !showDropdown) {
       setDropdownStyle(null);
       return undefined;
     }
@@ -97,7 +102,7 @@ export function FieldCombobox({
       window.removeEventListener("resize", updateDropdownPosition);
       window.removeEventListener("scroll", updateDropdownPosition, true);
     };
-  }, [showDropdown, updateDropdownPosition, suggestions.length, value]);
+  }, [embedded, showDropdown, updateDropdownPosition, suggestions.length, value]);
 
   const commit = useCallback(
     (next) => {
@@ -109,24 +114,25 @@ export function FieldCombobox({
     [onChange, onCommit],
   );
 
-  const dropdown =
-    showDropdown && dropdownStyle ? (
-      <ul
-        data-gitoza-floating
-        className="max-h-40 overflow-y-auto rounded-ui border border-slate-200 bg-white text-xs shadow-lg dark:border-slate-600 dark:bg-slate-900"
-        style={{ ...dropdownStyle, zIndex: 60 }}
-        role="listbox"
-      >
-        {suggestions.map((opt) => (
-          <li key={opt}>
-            <OptionRow label={opt} onPick={commit} />
-          </li>
-        ))}
-      </ul>
-    ) : null;
+  const suggestionList = showDropdown ? (
+    <ul
+      className={`max-h-40 w-full overflow-y-auto rounded-ui border border-slate-200 bg-white text-xs shadow-sm dark:border-slate-600 dark:bg-slate-900 ${
+        embedded ? "mt-1.5" : ""
+      }`}
+      style={embedded ? undefined : { ...dropdownStyle, zIndex: 60 }}
+      role="listbox"
+      {...(embedded ? {} : { "data-gitoza-floating": true })}
+    >
+      {suggestions.map((opt) => (
+        <li key={opt}>
+          <OptionRow label={opt} onPick={commit} />
+        </li>
+      ))}
+    </ul>
+  ) : null;
 
   return (
-    <div ref={anchorRef} className="relative min-w-0">
+    <div ref={anchorRef} className={`relative min-w-0 ${embedded ? "w-full" : ""}`.trim()}>
       <input
         id={inputId}
         type="text"
@@ -136,7 +142,16 @@ export function FieldCombobox({
           onChange(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={(e) => {
+          setOpen(true);
+          const el = e.currentTarget;
+          const len = String(el.value ?? "").length;
+          try {
+            el.setSelectionRange(0, len);
+          } catch {
+            // ignore
+          }
+        }}
         onBlur={() => {
           setOpen(false);
           commit(value);
@@ -158,7 +173,11 @@ export function FieldCombobox({
           {duplicateError}
         </p>
       ) : null}
-      {dropdown ? createPortal(dropdown, document.body) : null}
+      {embedded
+        ? suggestionList
+        : suggestionList && dropdownStyle
+          ? createPortal(suggestionList, document.body)
+          : null}
     </div>
   );
 }
@@ -189,36 +208,44 @@ export function CustomFieldEdit({
   displayFirst = false,
 }) {
   const key = String(fieldKey ?? "").trim();
-  if (!key) return null;
+  const persisted = String(value ?? "");
+  const [draft, setDraft] = useState(persisted);
+
+  useEffect(() => {
+    setDraft(persisted);
+  }, [persisted]);
 
   const valueOptions = useMemo(
     () => paramValuesForKey(key, paramValuesByKey, paramKeys),
     [key, paramValuesByKey, paramKeys],
   );
 
+  const handleCommit = useCallback(
+    (next) => {
+      const trimmed = String(next ?? "").trim();
+      if (!trimmed) {
+        onRemove?.();
+        return;
+      }
+      onValueChange?.(trimmed);
+    },
+    [onRemove, onValueChange],
+  );
+
+  if (!key) return null;
+
   const editor = (
-    <div className="flex items-center gap-1">
-      <FieldCombobox
-        value={value ?? ""}
-        disabled={disabled}
-        options={valueOptions}
-        maxSuggestions={PARAM_SUGGESTION_LIMIT}
-        className={FIELD_VALUE_INPUT_CLS}
-        onChange={onValueChange}
-        onCommit={onValueChange}
-        placeholder="Value"
-        inputId={undefined}
-      />
-      <button
-        type="button"
-        onClick={onRemove}
-        disabled={disabled}
-        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] text-slate-500 transition hover:bg-slate-200 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
-        aria-label={`Remove ${key}`}
-      >
-        <X className="h-3 w-3" />
-      </button>
-    </div>
+    <FieldCombobox
+      value={draft}
+      disabled={disabled}
+      options={valueOptions}
+      maxSuggestions={PARAM_SUGGESTION_LIMIT}
+      className={displayFirst ? FIELD_POPOVER_INPUT_CLS : FIELD_VALUE_INPUT_CLS}
+      onChange={setDraft}
+      onCommit={handleCommit}
+      placeholder="Value"
+      inputId={undefined}
+    />
   );
 
   if (displayFirst) {
@@ -229,14 +256,30 @@ export function CustomFieldEdit({
         display={
           <span
             className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}
-            title={value ?? ""}
+            title={persisted}
           >
-            {value || ""}
+            {persisted}
           </span>
         }
         emptyDisplay="add"
       >
-        {editor}
+        {({ close }) => (
+          <FieldCombobox
+            value={draft}
+            disabled={disabled}
+            options={valueOptions}
+            maxSuggestions={PARAM_SUGGESTION_LIMIT}
+            className={FIELD_POPOVER_INPUT_CLS}
+            onChange={setDraft}
+            onCommit={(next) => {
+              handleCommit(next);
+              close();
+            }}
+            placeholder="Value"
+            inputId={undefined}
+            embedded
+          />
+        )}
       </MetadataInlineEditChip>
     );
   }
@@ -344,13 +387,9 @@ export function CustomFieldsEditStrip({
 
   const handleValueChange = useCallback(
     (key, nextValue) => {
-      const next = { ...(value ?? {}) };
-      const raw = nextValue ?? "";
-      if (!raw.trim()) {
-        delete next[key];
-      } else {
-        next[key] = raw;
-      }
+      const raw = String(nextValue ?? "").trim();
+      if (!raw) return;
+      const next = { ...(value ?? {}), [key]: raw };
       emitParams(next);
     },
     [value, emitParams],
