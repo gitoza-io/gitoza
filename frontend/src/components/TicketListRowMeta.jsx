@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Check, Inbox } from "lucide-react";
+import { Check, Inbox, UserRound } from "lucide-react";
 import ToolbarPopover from "./ToolbarPopover";
 import {
   SORT_DROPDOWN_CONTAINER_CLASS,
@@ -65,9 +65,15 @@ function TicketListRowMeta({
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       {/* Assignee is display-only — clicks bubble so the ticket row selects.
-          Unassigned: invisible spacer (same width) so status icons stay aligned. */}
+          Unassigned: muted chip (same width) so status icons stay aligned. */}
       {isUnassigned ? (
-        <span className="inline-flex h-6 w-[5.25rem] shrink-0" aria-hidden />
+        <span
+          className={`${ASSIGNEE_CHIP_CLASS} border-dashed border-slate-200/80 bg-transparent text-slate-400 dark:border-slate-600/80 dark:text-slate-500`}
+          title="Unassigned"
+          aria-label="Unassigned"
+        >
+          <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden strokeWidth={2} />
+        </span>
       ) : (
         <span
           className={`${ASSIGNEE_CHIP_CLASS} border-slate-200/90 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100`}
