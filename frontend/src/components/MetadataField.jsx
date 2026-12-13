@@ -14,9 +14,9 @@ export const METADATA_CHIP_CLS =
 export const METADATA_CHIP_INTERACTIVE_CLS =
   `${METADATA_CHIP_CLS} group/meta cursor-pointer hover:bg-slate-100/80 dark:hover:bg-slate-800/70`;
 
-/** Compact surface while editing / open. */
+/** Compact surface while popover is open (light wash, not a heavy edit card). */
 export const METADATA_CHIP_EDITING_CLS =
-  "inline-flex min-w-[5.5rem] max-w-full flex-col self-stretch gap-0.5 rounded-md border border-slate-200/90 bg-slate-50 px-1.5 py-1 shadow-sm dark:border-slate-600/80 dark:bg-slate-800/90";
+  "inline-flex min-w-[5.5rem] max-w-full flex-col self-stretch gap-0.5 rounded-md border border-transparent bg-slate-100/90 px-1.5 py-1 dark:bg-slate-800/80";
 
 export const METADATA_LABEL_CLS =
   "text-[10px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400";
@@ -40,6 +40,10 @@ export const METADATA_EDIT_INPUT_CLS =
 
 export const METADATA_EDIT_INPUT_DEFAULT_CLS = "text-slate-900 dark:text-slate-100";
 
+/** Panel chrome for metadata search/edit popovers. */
+export const METADATA_POPOVER_PANEL_CLS =
+  `${SORT_DROPDOWN_CONTAINER_CLASS} min-w-[14rem] max-w-[20rem] p-2`;
+
 const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
 
 const EDIT_PENCIL_CLS =
@@ -52,6 +56,13 @@ const EDIT_PENCIL_CLS =
 export function metadataAddLabel(label) {
   const name = String(label ?? "").trim();
   return name ? `+ ${name}` : "+";
+}
+
+function resolveEmptyLabel(label, emptyLabel, emptyDisplay) {
+  if (emptyLabel != null) return emptyLabel;
+  if (emptyDisplay === "omit") return "";
+  if (emptyDisplay === "add" || emptyDisplay == null) return metadataAddLabel(label);
+  return String(emptyDisplay);
 }
 
 /**
@@ -85,6 +96,7 @@ export function MetadataFieldRead({
 
 /**
  * Editable metadata chip: label on top, control slot below.
+ * Prefer MetadataInlineEditChip for display-first fields.
  */
 export function MetadataFieldEdit({ label, children, className = "" }) {
   if (!label) return null;
@@ -98,22 +110,20 @@ export function MetadataFieldEdit({ label, children, className = "" }) {
 }
 
 /**
- * Display-first chip shell: idle display, click (or controlled) opens editor slot.
+ * Display-first chip shell with optional inline editor (legacy).
+ * Prefer MetadataInlineEditChip (popover) for detail panels.
  */
 export function MetadataDisplayEditChip({
   label,
   className = "",
   display = null,
   displayClassName = "",
-  /** @deprecated Prefer emptyDisplay="add" */
   emptyLabel = null,
-  /** "add" → `+ Label`; "omit" → blank; string → custom empty text */
   emptyDisplay = "add",
   children = null,
   editing: editingProp = null,
   onEditingChange = null,
   disabled = false,
-  /** When true, whole chip click starts edit (default). Set false for link+pencil. */
   clickToEdit = true,
 }) {
   const [internalEditing, setInternalEditing] = useState(false);
@@ -137,14 +147,7 @@ export function MetadataDisplayEditChip({
 
   if (!label) return null;
 
-  const resolvedEmpty =
-    emptyLabel != null
-      ? emptyLabel
-      : emptyDisplay === "omit"
-        ? ""
-        : emptyDisplay === "add" || emptyDisplay == null
-          ? metadataAddLabel(label)
-          : String(emptyDisplay);
+  const resolvedEmpty = resolveEmptyLabel(label, emptyLabel, emptyDisplay);
 
   if (editing) {
     return (
@@ -324,7 +327,8 @@ export function MetadataEnumChip({
 }
 
 /**
- * Inline edit chip: click display to mount editor children; Esc closes.
+ * Display-first chip: click opens a search/edit popover (same pattern as enum chips).
+ * Idle chip stays borderless; no inline highlighted edit frame.
  */
 export function MetadataInlineEditChip({
   label,
@@ -337,37 +341,107 @@ export function MetadataInlineEditChip({
   children,
   editing: editingProp = null,
   onEditingChange = null,
+  align = "left",
 }) {
   const [internalEditing, setInternalEditing] = useState(false);
+  const triggerRef = useRef(null);
+  const panelContentRef = useRef(null);
   const controlled = typeof editingProp === "boolean";
   const editing = controlled ? editingProp : internalEditing;
   const setEditing = (next) => {
+    if (disabled) return;
     if (!controlled) setInternalEditing(next);
     onEditingChange?.(next);
   };
 
+  const resolvedEmpty = resolveEmptyLabel(label, emptyLabel, emptyDisplay);
+
+  useEffect(() => {
+    if (!editing) return undefined;
+    const id = requestAnimationFrame(() => {
+      const root = panelContentRef.current;
+      const input = root?.querySelector?.("input, textarea, select");
+      if (input && typeof input.focus === "function") {
+        input.focus();
+        if (typeof input.select === "function" && input.type !== "checkbox") {
+          try {
+            input.select();
+          } catch {
+            // ignore non-selectable inputs
+          }
+        }
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [editing]);
+
+  if (!label) return null;
+
+  const close = () => setEditing(false);
+
   return (
-    <MetadataDisplayEditChip
-      label={label}
-      className={className}
-      display={display}
-      displayClassName={displayClassName}
-      emptyLabel={emptyLabel}
-      emptyDisplay={emptyDisplay}
-      editing={editing}
-      onEditingChange={setEditing}
-      disabled={disabled}
-      clickToEdit
+    <div
+      ref={triggerRef}
+      className={`${
+        disabled
+          ? METADATA_CHIP_CLS
+          : editing
+            ? METADATA_CHIP_EDITING_CLS
+            : METADATA_CHIP_INTERACTIVE_CLS
+      } ${className}`.trim()}
+      role={disabled ? undefined : "button"}
+      tabIndex={disabled ? -1 : 0}
+      aria-haspopup="dialog"
+      aria-expanded={editing}
+      aria-label={label}
+      onClick={(e) => {
+        e.preventDefault();
+        if (disabled) return;
+        setEditing(true);
+      }}
+      onKeyDown={(e) => {
+        if (disabled) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setEditing(true);
+        }
+      }}
     >
-      {typeof children === "function"
-        ? children({ close: () => setEditing(false) })
-        : children}
-    </MetadataDisplayEditChip>
+      <span className={METADATA_LABEL_CLS}>{label}</span>
+      <div className={METADATA_VALUE_SLOT_CLS}>
+        {display ?? (
+          <span
+            className={
+              resolvedEmpty.startsWith("+")
+                ? METADATA_VALUE_ADD_CLS
+                : `${METADATA_VALUE_CLS} ${displayClassName || METADATA_VALUE_DEFAULT_CLS}`.trim()
+            }
+          >
+            {resolvedEmpty}
+          </span>
+        )}
+      </div>
+      <ToolbarPopover
+        open={editing}
+        onClose={close}
+        anchorRef={triggerRef}
+        align={align}
+      >
+        <div
+          ref={panelContentRef}
+          className={METADATA_POPOVER_PANEL_CLS}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          {typeof children === "function" ? children({ close }) : children}
+        </div>
+      </ToolbarPopover>
+    </div>
   );
 }
 
 /**
- * Link field: primary content navigates; pencil enters edit mode for picker.
+ * Link field: primary content navigates; pencil / empty + opens search popover.
  */
 export function MetadataLinkEditChip({
   label,
@@ -380,43 +454,54 @@ export function MetadataLinkEditChip({
   children,
   editing: editingProp = null,
   onEditingChange = null,
+  align = "left",
 }) {
   const [internalEditing, setInternalEditing] = useState(false);
+  const triggerRef = useRef(null);
+  const panelContentRef = useRef(null);
   const controlled = typeof editingProp === "boolean";
   const editing = controlled ? editingProp : internalEditing;
   const setEditing = (next) => {
+    if (disabled) return;
     if (!controlled) setInternalEditing(next);
     onEditingChange?.(next);
   };
 
-  const resolvedEmpty =
-    emptyLabel != null
-      ? emptyLabel
-      : emptyDisplay === "omit"
-        ? ""
-        : emptyDisplay === "add" || emptyDisplay == null
-          ? metadataAddLabel(label)
-          : String(emptyDisplay);
+  const resolvedEmpty = resolveEmptyLabel(label, emptyLabel, emptyDisplay);
+  const close = () => setEditing(false);
 
-  if (editing) {
-    return (
-      <MetadataDisplayEditChip
-        label={label}
-        className={className}
-        editing
-        onEditingChange={setEditing}
-        disabled={disabled}
-        clickToEdit={false}
-      >
-        {typeof children === "function"
-          ? children({ close: () => setEditing(false) })
-          : children}
-      </MetadataDisplayEditChip>
-    );
-  }
+  useEffect(() => {
+    if (!editing) return undefined;
+    const id = requestAnimationFrame(() => {
+      const root = panelContentRef.current;
+      const input = root?.querySelector?.("input, textarea, select");
+      if (input && typeof input.focus === "function") {
+        input.focus();
+        if (typeof input.select === "function") {
+          try {
+            input.select();
+          } catch {
+            // ignore
+          }
+        }
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [editing]);
+
+  if (!label) return null;
 
   return (
-    <div className={`${METADATA_CHIP_CLS} group/meta ${className}`.trim()}>
+    <div
+      ref={triggerRef}
+      className={`${
+        disabled
+          ? METADATA_CHIP_CLS
+          : editing
+            ? `${METADATA_CHIP_EDITING_CLS} group/meta`
+            : `${METADATA_CHIP_CLS} group/meta`
+      } ${className}`.trim()}
+    >
       <span className={METADATA_LABEL_CLS}>{label}</span>
       <div className={`${METADATA_VALUE_SLOT_CLS} gap-1`}>
         <div className="min-w-0 flex-1">
@@ -450,6 +535,21 @@ export function MetadataLinkEditChip({
           </button>
         ) : null}
       </div>
+      <ToolbarPopover
+        open={editing}
+        onClose={close}
+        anchorRef={triggerRef}
+        align={align}
+      >
+        <div
+          ref={panelContentRef}
+          className={METADATA_POPOVER_PANEL_CLS}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          {typeof children === "function" ? children({ close }) : children}
+        </div>
+      </ToolbarPopover>
     </div>
   );
 }

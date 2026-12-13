@@ -57,6 +57,10 @@ function ToolbarPopover({ open, onClose, children, anchorRef, align = "right" })
       if (!(target instanceof Node)) return;
       if (panelRef.current?.contains(target)) return;
       if (anchorRef?.current?.contains(target)) return;
+      // Nested suggestion portals (Assignee/Tags/Parent) mark themselves floating.
+      if (target instanceof Element && target.closest("[data-gitoza-floating]")) {
+        return;
+      }
       // Do not preventDefault/stopPropagation — let the same click hit the next field.
       onClose();
     };

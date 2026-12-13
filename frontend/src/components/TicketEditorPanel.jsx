@@ -701,7 +701,7 @@ function TicketEditorPanel({
               value={parent}
               onChange={(v) => {
                 setParent(v);
-                if (!(v || "").trim()) close();
+                close();
               }}
               repoSlug={repoSlug}
               excludeTicketId={ticketId}

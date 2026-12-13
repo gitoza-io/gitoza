@@ -91,6 +91,11 @@ export default function AssigneeInput({
     (name) => {
       onChange?.(name);
       setOpen(false);
+      // Blur so popover parents (MetadataInlineEditChip) can return to view mode.
+      requestAnimationFrame(() => {
+        const input = anchorRef.current?.querySelector?.("input");
+        input?.blur?.();
+      });
     },
     [onChange],
   );
@@ -120,8 +125,9 @@ export default function AssigneeInput({
 
   const dropdown = showDropdown && dropdownStyle ? (
     <ul
+      data-gitoza-floating
       className="max-h-40 overflow-y-auto rounded border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-600 dark:bg-slate-900"
-      style={dropdownStyle}
+      style={{ ...dropdownStyle, zIndex: 60 }}
       role="listbox"
     >
       {dropdownItems.map((item) => (

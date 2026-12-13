@@ -354,8 +354,9 @@ export default function TicketReleaseInput({
         ? createPortal(
             <ul
               id="ticket-release-link-list"
+              data-gitoza-floating
               className="overflow-y-auto rounded-ui border border-slate-200 bg-white text-xs shadow-lg dark:border-slate-600 dark:bg-slate-900"
-              style={dropdownStyle}
+              style={{ ...dropdownStyle, zIndex: 60 }}
               role="listbox"
             >
               {suggestions.map((r, index) => {
