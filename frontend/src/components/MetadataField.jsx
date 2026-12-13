@@ -357,7 +357,11 @@ export function MetadataEnumChip({
                     strokeWidth={2}
                   />
                 ) : null}
-                <span className="min-w-0 flex-1 truncate">{opt.label}</span>
+                <span
+                  className={`min-w-0 flex-1 truncate ${opt.labelClass || ""}`.trim()}
+                >
+                  {opt.label}
+                </span>
               </button>
             );
           })}

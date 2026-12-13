@@ -35,6 +35,7 @@ import { DEBOUNCE_MS } from "../constants/autoSave";
 import { ticketProjectFromPath } from "../constants/ticketPaths";
 import { formatTicketStatusLabel } from "../utils/ticketStatus";
 import { ticketStatusEnumOptions } from "../utils/ticketStatusVisual";
+import { ticketTypeEnumOptions } from "../utils/ticketTypeVisual";
 import { getTagColorClass } from "../utils/tagColor";
 import { isTauri } from "../utils/tauriEnv";
 import { saveTestAsset } from "../services/api";
@@ -44,17 +45,12 @@ import { markdownImageSnippet } from "../utils/markdownImageSnippet";
 import { formatWikiPageLink, formatWikiTicketLink } from "../utils/ticketLinks";
 import { registerAutoSaveFlush } from "../utils/autoSaveFlushRegistry";
 
-const TICKET_TYPE_OPTIONS = [
-  { value: "bug", label: "Bug" },
-  { value: "story", label: "Story" },
-  { value: "task", label: "Task" },
-  { value: "spike", label: "Spike" },
-];
+const TICKET_TYPE_OPTIONS = ticketTypeEnumOptions();
 
 const TICKET_PRIORITY_OPTIONS = [
-  { value: "high", label: "High" },
-  { value: "medium", label: "Medium" },
-  { value: "low", label: "Low" },
+  { value: "high", label: "High", labelClass: priorityColors.high },
+  { value: "medium", label: "Medium", labelClass: priorityColors.medium },
+  { value: "low", label: "Low", labelClass: priorityColors.low },
 ];
 
 const STATUS_ENUM_OPTIONS = ticketStatusEnumOptions();
