@@ -19,7 +19,7 @@ function ticketRowId(row) {
 }
 
 /**
- * Parent ticket id field with search autocomplete and soft unresolved hint.
+ * Parent ticket id field with search autocomplete.
  * Typing is buffered; only resolved ids are committed. Unmatched blur/Enter/Escape
  * reverts (or clears the add-chip draft). Chip size stays fixed while typing.
  */
@@ -39,8 +39,6 @@ export default function TicketParentInput({
   const [focused, setFocused] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [highlight, setHighlight] = useState(0);
-  const [resolved, setResolved] = useState(null);
-  const [resolving, setResolving] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState(null);
   const anchorRef = useRef(null);
   const searchGenRef = useRef(0);
@@ -64,31 +62,6 @@ export default function TicketParentInput({
   }, [value, focused]);
 
   const query = (focused ? draft : value).trim();
-  const draftDirty = !idsEqual(draft, value);
-  const showUnresolved = Boolean(query) && !resolving && resolved === null;
-  const hintWillNotSave = showUnresolved && focused && draftDirty;
-
-  useEffect(() => {
-    if (!query || !repoSlug) {
-      setResolved(null);
-      setResolving(false);
-      return undefined;
-    }
-    let cancelled = false;
-    setResolving(true);
-    const t = setTimeout(() => {
-      resolveTicketById(repoSlug, query).then((row) => {
-        if (!cancelled) {
-          setResolved(row);
-          setResolving(false);
-        }
-      });
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [query, repoSlug]);
 
   useEffect(() => {
     if (!focused || !repoSlug || disabled || !query) {
@@ -375,30 +348,12 @@ export default function TicketParentInput({
             }
           }}
           placeholder="Ticket id…"
-          className={`${PARENT_INPUT_CLS} ${embedded ? "w-full" : "w-36 shrink-0"} ${
-            showUnresolved
-              ? "border-amber-400 text-slate-800 focus:border-amber-500 focus:ring-amber-400/40 dark:border-amber-500/60 dark:text-slate-100 dark:focus:border-amber-500"
-              : "border-slate-300 text-slate-800 focus:border-indigo-500 focus:ring-indigo-400/40 dark:border-slate-500 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/30"
-          }`}
+          className={`${PARENT_INPUT_CLS} ${embedded ? "w-full" : "w-36 shrink-0"} border-slate-300 text-slate-800 focus:border-indigo-500 focus:ring-indigo-400/40 dark:border-slate-500 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/30`}
           aria-autocomplete="list"
           aria-expanded={showDropdown}
           aria-controls={showDropdown ? "ticket-parent-link-list" : undefined}
         />
       </div>
-      {showUnresolved ? (
-        <p
-          className={`${
-            embedded
-              ? "mt-1 text-[10px] text-amber-600 dark:text-amber-400"
-              : "pointer-events-none absolute left-0 top-full z-20 mt-0.5 max-w-[14rem] whitespace-nowrap rounded bg-white/95 px-1 py-0.5 text-[10px] text-amber-600 shadow-sm dark:bg-slate-900/95 dark:text-amber-400"
-          }`}
-          role="status"
-        >
-          {hintWillNotSave
-            ? "No ticket with this id — will not be saved"
-            : "No ticket with this id (link will stay unresolved)"}
-        </p>
-      ) : null}
       {embedded
         ? suggestionList
         : showDropdown && dropdownStyle
