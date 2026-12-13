@@ -27,6 +27,7 @@ export default function TicketParentInput({
   value = "",
   onChange,
   onPick = null,
+  onBlur: onBlurProp,
   repoSlug = null,
   excludeTicketId = null,
   disabled = false,
@@ -49,6 +50,7 @@ export default function TicketParentInput({
   const highlightRef = useRef(highlight);
   const onChangeRef = useRef(onChange);
   const onPickRef = useRef(onPick);
+  const onBlurPropRef = useRef(onBlurProp);
 
   draftRef.current = draft;
   valueRef.current = value;
@@ -56,6 +58,7 @@ export default function TicketParentInput({
   highlightRef.current = highlight;
   onChangeRef.current = onChange;
   onPickRef.current = onPick;
+  onBlurPropRef.current = onBlurProp;
 
   useEffect(() => {
     if (!focused) setDraft(value);
@@ -133,6 +136,12 @@ export default function TicketParentInput({
       }
       setOpen(false);
       setHighlight(0);
+      if (!onPickRef.current) {
+        requestAnimationFrame(() => {
+          const input = anchorRef.current?.querySelector?.("input");
+          input?.blur?.();
+        });
+      }
       return true;
     },
     [excludeTicketId],
@@ -315,11 +324,14 @@ export default function TicketParentInput({
           }}
           onBlur={() => {
             if (commitSyncFromDraft({ unfocus: true })) {
+              onBlurPropRef.current?.();
               return;
             }
             blurTimerRef.current = setTimeout(() => {
               blurTimerRef.current = null;
-              void commitFromQuery({ unfocus: true });
+              void commitFromQuery({ unfocus: true }).then(() => {
+                onBlurPropRef.current?.();
+              });
             }, 150);
           }}
           onKeyDown={(e) => {

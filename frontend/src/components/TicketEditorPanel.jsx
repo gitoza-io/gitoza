@@ -699,10 +699,8 @@ function TicketEditorPanel({
           {({ close }) => (
             <TicketParentInput
               value={parent}
-              onChange={(v) => {
-                setParent(v);
-                close();
-              }}
+              onChange={setParent}
+              onBlur={close}
               repoSlug={repoSlug}
               excludeTicketId={ticketId}
               embedded

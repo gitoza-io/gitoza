@@ -112,4 +112,31 @@ describe("TicketReleaseInput clear before navigate/view", () => {
     });
     expect(onChange).toHaveBeenCalledWith("");
   });
+
+  it("calls onBlur after picking a suggestion so the popover can close", async () => {
+    const onChange = vi.fn();
+    const onBlur = vi.fn();
+    searchReleasesForLink.mockResolvedValue([
+      { release_id: "demo/1.0.0", file_path: "releases/demo/1.0.0.md" },
+    ]);
+    renderInput({ value: "", onChange, onBlur, repoSlug: "demo" });
+    const input = container.querySelector("input");
+    act(() => {
+      input.focus();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+    });
+    const optionBtn = document.querySelector('[role="listbox"] button');
+    expect(optionBtn).toBeTruthy();
+    act(() => {
+      optionBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith("demo/1.0.0");
+    await act(async () => {
+      await new Promise((r) => requestAnimationFrame(r));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(onBlur).toHaveBeenCalled();
+  });
 });

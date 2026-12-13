@@ -130,6 +130,10 @@ export default function TicketReleaseInput({
     setDraft(next);
     setOpen(false);
     setHighlight(0);
+    requestAnimationFrame(() => {
+      const input = anchorRef.current?.querySelector?.("input");
+      input?.blur?.();
+    });
     return true;
   }, []);
 
