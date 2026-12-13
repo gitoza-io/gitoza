@@ -250,13 +250,7 @@ export default function TicketReleaseInput({
       value={draft}
       disabled={disabled}
       onChange={(e) => {
-        const next = e.target.value;
-        setDraft(next);
-        // Push empty to parent immediately so debounced autosave / Eye flush
-        // do not race the blur timer.
-        if (!String(next).trim() && String(valueRef.current ?? "").trim()) {
-          onChangeRef.current?.("");
-        }
+        setDraft(e.target.value);
       }}
       onFocus={(e) => {
         if (blurTimerRef.current) {

@@ -129,13 +129,11 @@ describe("TicketParentInput", () => {
       input.focus();
     });
     setInputValue(input, "");
-    expect(onChange).toHaveBeenCalledWith("");
-    onChange.mockClear();
+    expect(onChange).not.toHaveBeenCalled();
     act(() => {
       input.blur();
     });
-    // Sync path may call clear again; must not require the 150ms timer.
-    expect(onChange.mock.calls.every((c) => c[0] === "")).toBe(true);
+    expect(onChange).toHaveBeenCalledWith("");
   });
 
   it("does not persist unmatched draft on Enter", async () => {
@@ -191,9 +189,10 @@ describe("TicketParentInput", () => {
       input.focus();
     });
     setInputValue(input, "");
-    expect(onChange).toHaveBeenCalledWith("");
+    expect(onChange).not.toHaveBeenCalled();
     expect(onBlur).not.toHaveBeenCalled();
     expect(container.querySelector("input")).toBeTruthy();
+    expect(input.value).toBe("");
   });
 
   it("calls onBlur after picking a suggestion so the popover can close", async () => {

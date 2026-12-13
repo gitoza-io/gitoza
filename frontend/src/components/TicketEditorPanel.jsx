@@ -563,8 +563,10 @@ function TicketEditorPanel({
   });
 
   const showType = !!(ticketType || "").trim();
-  const showRelease = hasRelease || forceShow.has("release");
-  const showParent = hasParent || forceShow.has("parent");
+  const showRelease =
+    hasRelease || forceShow.has("release") || editingField === "release";
+  const showParent =
+    hasParent || forceShow.has("parent") || editingField === "parent";
   const showTags = hasTags || forceShow.has("tags");
   const showCustomStrip = hasCustom || forceShow.has("custom") || customStartNonce > 0;
 

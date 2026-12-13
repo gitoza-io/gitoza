@@ -307,11 +307,7 @@ export default function TicketParentInput({
           value={draft}
           disabled={disabled}
           onChange={(e) => {
-            const next = e.target.value;
-            setDraft(next);
-            if (!String(next).trim() && String(valueRef.current ?? "").trim()) {
-              onChangeRef.current?.("");
-            }
+            setDraft(e.target.value);
           }}
           onFocus={(e) => {
             if (blurTimerRef.current) {

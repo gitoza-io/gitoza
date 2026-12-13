@@ -402,7 +402,8 @@ function RunSummaryPanel({
 
   const hasRelease = !!normalizeReleaseValue(localRelease);
   const hasCovers = displayRequirementIds.length > 0;
-  const showRelease = hasRelease || forceShow.has("release");
+  const showRelease =
+    hasRelease || forceShow.has("release") || editingField === "release";
   const showCovers = hasCovers || forceShow.has("covers");
   const moreFieldItems = [];
   if (!hasRelease && !forceShow.has("release")) {
