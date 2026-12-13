@@ -40,9 +40,9 @@ export const METADATA_EDIT_INPUT_CLS =
 
 export const METADATA_EDIT_INPUT_DEFAULT_CLS = "text-slate-900 dark:text-slate-100";
 
-/** Panel chrome for metadata search/edit popovers (one column: search + list). */
+/** Panel chrome for metadata search/edit popovers (content-sized column). */
 export const METADATA_POPOVER_PANEL_CLS =
-  `${SORT_DROPDOWN_CONTAINER_CLASS} w-72 max-w-[20rem] p-2`;
+  `${SORT_DROPDOWN_CONTAINER_CLASS} w-max min-w-[11rem] max-w-[min(18rem,calc(100vw-1.5rem))] p-2`;
 
 const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
 
@@ -341,7 +341,7 @@ export function MetadataInlineEditChip({
   children,
   editing: editingProp = null,
   onEditingChange = null,
-  align = "left",
+  align = "auto",
 }) {
   const [internalEditing, setInternalEditing] = useState(false);
   const triggerRef = useRef(null);
@@ -454,7 +454,7 @@ export function MetadataLinkEditChip({
   children,
   editing: editingProp = null,
   onEditingChange = null,
-  align = "left",
+  align = "auto",
 }) {
   const [internalEditing, setInternalEditing] = useState(false);
   const triggerRef = useRef(null);

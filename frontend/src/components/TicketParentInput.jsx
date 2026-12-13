@@ -289,7 +289,7 @@ export default function TicketParentInput({
           <li key={t.file_path || t.ticket_id} role="option" aria-selected={active}>
             <button
               type="button"
-              className={`flex w-full flex-col items-start gap-0.5 px-2 py-1.5 text-left ${
+              className={`flex w-full min-w-max flex-col items-start gap-0.5 px-2 py-1.5 text-left ${
                 active
                   ? "bg-indigo-50 dark:bg-indigo-500/20"
                   : "hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -314,8 +314,12 @@ export default function TicketParentInput({
   ) : null;
 
   return (
-    <div className={`relative ${embedded ? "w-full" : "w-36 shrink-0"} ${className}`.trim()}>
-      <div ref={anchorRef} className={embedded ? "w-full" : "w-36"}>
+    <div
+      className={`relative ${
+        embedded ? "w-max min-w-[11rem] max-w-full" : "w-36 shrink-0"
+      } ${className}`.trim()}
+    >
+      <div ref={anchorRef} className={embedded ? "w-full min-w-[11rem]" : "w-36"}>
         <input
           type="text"
           value={focused ? draft : value}

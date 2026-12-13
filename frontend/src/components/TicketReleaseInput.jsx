@@ -355,7 +355,9 @@ export default function TicketReleaseInput({
           <li key={r.file_path || r.release_id} role="option" aria-selected={active}>
             <button
               type="button"
-              className={`w-full truncate px-2 py-1.5 text-left font-mono text-[11px] ${
+              className={`w-full max-w-full truncate px-2 py-1.5 text-left font-mono text-[11px] ${
+                embedded ? "min-w-max" : ""
+              } ${
                 active
                   ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400"
                   : "text-indigo-600 hover:bg-slate-100 dark:text-indigo-400 dark:hover:bg-slate-800"
@@ -375,8 +377,12 @@ export default function TicketReleaseInput({
   ) : null;
 
   return (
-    <div className={`relative ${embedded ? "w-full" : "w-44 shrink-0"} ${className}`.trim()}>
-      <div ref={anchorRef} className={embedded ? "w-full" : "w-44"}>
+    <div
+      className={`relative ${
+        embedded ? "w-max min-w-[11rem] max-w-full" : "w-44 shrink-0"
+      } ${className}`.trim()}
+    >
+      <div ref={anchorRef} className={embedded ? "w-full min-w-[11rem]" : "w-44"}>
         {releaseInput}
       </div>
       {showUnresolved ? (

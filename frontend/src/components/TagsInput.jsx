@@ -113,7 +113,9 @@ export default function TagsInput({
 
   return (
     <div
-      className={`relative ${embedded ? "w-full min-w-0" : "min-w-[12rem]"} ${className}`.trim()}
+      className={`relative ${
+        embedded ? "w-max min-w-[11rem] max-w-full" : "min-w-[12rem]"
+      } ${className}`.trim()}
       ref={anchorRef}
     >
       <div className="flex min-h-[2rem] flex-wrap items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-500 dark:bg-slate-950">

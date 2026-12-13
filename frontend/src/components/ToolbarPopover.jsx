@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+const VIEWPORT_MARGIN = 8;
+/** Fallback when panel has not painted yet (≈ min-w-[11rem]). */
+const FALLBACK_PANEL_WIDTH = 11 * 16;
+
 /**
  * Generic popover for toolbar buttons (Sort, Search, metadata chips, etc.).
  * Renders the popup panel in a Portal on document.body with high z-index
@@ -15,7 +19,7 @@ import { createPortal } from "react-dom";
  * @param {() => void} props.onClose - Called when the popover should close (outside click, Escape).
  * @param {React.ReactNode} props.children - Popover content.
  * @param {React.RefObject<HTMLElement>} props.anchorRef - Ref to the trigger element for positioning.
- * @param {'left'|'right'} [props.align='right'] - Horizontal alignment relative to anchor.
+ * @param {'left'|'right'|'auto'} [props.align='right'] - Horizontal alignment; `auto` prefers left then flips to stay in viewport.
  */
 function ToolbarPopover({ open, onClose, children, anchorRef, align = "right" }) {
   const panelRef = useRef(null);
@@ -24,22 +28,81 @@ function ToolbarPopover({ open, onClose, children, anchorRef, align = "right" })
   const updatePosition = useCallback(() => {
     if (!anchorRef?.current) return;
     const rect = anchorRef.current.getBoundingClientRect();
-    setStyle({
-      position: "fixed",
-      top: rect.bottom + 4,
-      ...(align === "right"
-        ? { right: window.innerWidth - rect.right }
-        : { left: rect.left }),
+    const top = rect.bottom + 4;
+    const panelWidth = panelRef.current?.offsetWidth || FALLBACK_PANEL_WIDTH;
+    const vw = window.innerWidth;
+
+    let useRight = align === "right";
+    if (align === "auto") {
+      // Prefer left under the chip; flip if the panel would overflow the right edge.
+      useRight = rect.left + panelWidth > vw - VIEWPORT_MARGIN;
+    } else if (align === "left") {
+      useRight = false;
+    }
+
+    let next;
+    if (useRight) {
+      const right = vw - rect.right;
+      const leftEdge = rect.right - panelWidth;
+      next =
+        leftEdge < VIEWPORT_MARGIN
+          ? { position: "fixed", top, left: VIEWPORT_MARGIN, right: "auto" }
+          : { position: "fixed", top, right, left: "auto" };
+    } else {
+      let left = rect.left;
+      if (left + panelWidth > vw - VIEWPORT_MARGIN) {
+        left = Math.max(VIEWPORT_MARGIN, vw - VIEWPORT_MARGIN - panelWidth);
+      }
+      if (left < VIEWPORT_MARGIN) left = VIEWPORT_MARGIN;
+      next = { position: "fixed", top, left, right: "auto" };
+    }
+
+    setStyle((prev) => {
+      if (
+        prev &&
+        prev.top === next.top &&
+        prev.left === next.left &&
+        prev.right === next.right
+      ) {
+        return prev;
+      }
+      return next;
     });
   }, [anchorRef, align]);
 
   useEffect(() => {
     if (!open) {
       setStyle(null);
-      return;
+      return undefined;
     }
     updatePosition();
+    // Remeasure after paint (content / fonts) and once more for suggestion lists.
+    const raf1 = requestAnimationFrame(() => {
+      updatePosition();
+      requestAnimationFrame(updatePosition);
+    });
+    return () => cancelAnimationFrame(raf1);
   }, [open, updatePosition]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onScrollOrResize = () => updatePosition();
+    window.addEventListener("resize", onScrollOrResize);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    return () => {
+      window.removeEventListener("resize", onScrollOrResize);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+    };
+  }, [open, updatePosition]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const panel = panelRef.current;
+    if (!panel || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => updatePosition());
+    ro.observe(panel);
+    return () => ro.disconnect();
+  }, [open, updatePosition, style]);
 
   useEffect(() => {
     if (!open) return undefined;

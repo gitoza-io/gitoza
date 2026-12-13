@@ -139,7 +139,7 @@ export default function AssigneeInput({
         <li key={item.key}>
           <button
             type="button"
-            className="w-full px-2 py-1 text-left text-xs text-slate-700 hover:bg-indigo-50 dark:text-slate-200 dark:hover:bg-indigo-500/20"
+            className="w-full whitespace-nowrap px-2 py-1 text-left text-xs text-slate-700 hover:bg-indigo-50 dark:text-slate-200 dark:hover:bg-indigo-500/20"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(item.value)}
           >
@@ -151,7 +151,10 @@ export default function AssigneeInput({
   ) : null;
 
   return (
-    <div ref={anchorRef} className={`relative ${embedded ? "w-full" : ""} ${className}`.trim()}>
+    <div
+      ref={anchorRef}
+      className={`relative ${embedded ? "w-max min-w-[11rem] max-w-full" : ""} ${className}`.trim()}
+    >
       <div className="flex items-center gap-1.5">
         <User className="h-3 w-3 shrink-0 text-slate-400 dark:text-slate-500" aria-hidden />
         <input
