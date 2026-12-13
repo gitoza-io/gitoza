@@ -202,10 +202,17 @@ export default function AssigneeInput({
             onChange?.(e.target.value);
             setOpen(true);
           }}
-          onFocus={() => {
+          onFocus={(e) => {
             setDraftBaseline(valueRef.current ?? "");
             setFocused(true);
             setOpen(true);
+            const el = e.currentTarget;
+            const len = String(el.value ?? "").length;
+            try {
+              el.setSelectionRange(0, len);
+            } catch {
+              // ignore
+            }
           }}
           onBlur={() => {
             setFocused(false);

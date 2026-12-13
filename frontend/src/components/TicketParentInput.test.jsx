@@ -80,6 +80,16 @@ describe("TicketParentInput", () => {
     expect(input.value).toBe("");
   });
 
+  it("selects the current parent on focus so Delete can replace it", async () => {
+    renderInput({ value: "PARENT-1", onChange: vi.fn(), repoSlug: "demo" });
+    const input = container.querySelector("input");
+    act(() => {
+      input.focus();
+    });
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe("PARENT-1".length);
+  });
+
   it("keeps an already-saved unresolved id on blur without editing", async () => {
     const onChange = vi.fn();
     renderInput({ value: "DEAD-1", onChange, repoSlug: "demo" });

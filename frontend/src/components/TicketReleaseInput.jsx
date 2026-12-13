@@ -247,7 +247,7 @@ export default function TicketReleaseInput({
   const releaseInput = (
     <input
       type="text"
-      value={focused ? draft : value}
+      value={draft}
       disabled={disabled}
       onChange={(e) => {
         const next = e.target.value;
@@ -258,14 +258,22 @@ export default function TicketReleaseInput({
           onChangeRef.current?.("");
         }
       }}
-      onFocus={() => {
+      onFocus={(e) => {
         if (blurTimerRef.current) {
           clearTimeout(blurTimerRef.current);
           blurTimerRef.current = null;
         }
-        setDraft(valueRef.current ?? "");
+        const committed = valueRef.current ?? "";
+        if (!idsEqual(draftRef.current, committed)) setDraft(committed);
         setFocused(true);
         setOpen(true);
+        const el = e.currentTarget;
+        const len = String(el.value ?? "").length;
+        try {
+          el.setSelectionRange(0, len);
+        } catch {
+          // ignore
+        }
       }}
       onBlur={() => {
         // Sync clear (and exact suggestion) before Eye/nav click handlers flush.

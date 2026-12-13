@@ -304,7 +304,7 @@ export default function TicketParentInput({
       <div ref={anchorRef} className={embedded ? "w-full min-w-[11rem]" : "w-36"}>
         <input
           type="text"
-          value={focused ? draft : value}
+          value={draft}
           disabled={disabled}
           onChange={(e) => {
             const next = e.target.value;
@@ -313,14 +313,22 @@ export default function TicketParentInput({
               onChangeRef.current?.("");
             }
           }}
-          onFocus={() => {
+          onFocus={(e) => {
             if (blurTimerRef.current) {
               clearTimeout(blurTimerRef.current);
               blurTimerRef.current = null;
             }
-            setDraft(valueRef.current ?? "");
+            const committed = valueRef.current ?? "";
+            if (!idsEqual(draftRef.current, committed)) setDraft(committed);
             setFocused(true);
             setOpen(true);
+            const el = e.currentTarget;
+            const len = String(el.value ?? "").length;
+            try {
+              el.setSelectionRange(0, len);
+            } catch {
+              // ignore
+            }
           }}
           onBlur={() => {
             if (commitSyncFromDraft({ unfocus: true })) {

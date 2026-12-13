@@ -56,6 +56,20 @@ beforeEach(() => {
 });
 
 describe("TicketReleaseInput clear before navigate/view", () => {
+  it("selects the current release on focus so Delete can replace it", async () => {
+    renderInput({
+      value: "demo/1.0.0",
+      onChange: vi.fn(),
+      repoSlug: "demo",
+    });
+    const input = container.querySelector("input");
+    act(() => {
+      input.focus();
+    });
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe("demo/1.0.0".length);
+  });
+
   it("pushes empty to parent while typing so autosave can start before blur", () => {
     const onChange = vi.fn();
     renderInput({

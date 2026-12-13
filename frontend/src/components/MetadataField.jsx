@@ -1,4 +1,45 @@
 import { useEffect, useRef, useState } from "react";
+
+function focusAndSelectPopoverInput(root) {
+  const input = root?.querySelector?.("input, textarea, select");
+  if (!input || typeof input.focus !== "function") return;
+  if (input.disabled || input.type === "checkbox" || input.type === "radio") {
+    input.focus();
+    return;
+  }
+  input.focus();
+  const len = String(input.value ?? "").length;
+  try {
+    if (typeof input.setSelectionRange === "function") {
+      input.setSelectionRange(0, len);
+    } else if (typeof input.select === "function") {
+      input.select();
+    }
+  } catch {
+    // ignore non-selectable inputs
+  }
+}
+
+/** After the popover paints (and after child focus/draft state), select the field. */
+function useSelectOnEditOpen(editing, panelContentRef) {
+  useEffect(() => {
+    if (!editing) return undefined;
+    let cancelled = false;
+    const run = () => {
+      if (!cancelled) focusAndSelectPopoverInput(panelContentRef.current);
+    };
+    const raf1 = requestAnimationFrame(() => {
+      run();
+      requestAnimationFrame(run);
+    });
+    const t = window.setTimeout(run, 0);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf1);
+      window.clearTimeout(t);
+    };
+  }, [editing, panelContentRef]);
+}
 import { Check, Pencil } from "lucide-react";
 import ToolbarPopover from "./ToolbarPopover";
 import {
@@ -356,24 +397,7 @@ export function MetadataInlineEditChip({
 
   const resolvedEmpty = resolveEmptyLabel(label, emptyLabel, emptyDisplay);
 
-  useEffect(() => {
-    if (!editing) return undefined;
-    const id = requestAnimationFrame(() => {
-      const root = panelContentRef.current;
-      const input = root?.querySelector?.("input, textarea, select");
-      if (input && typeof input.focus === "function") {
-        input.focus();
-        if (typeof input.select === "function" && input.type !== "checkbox") {
-          try {
-            input.select();
-          } catch {
-            // ignore non-selectable inputs
-          }
-        }
-      }
-    });
-    return () => cancelAnimationFrame(id);
-  }, [editing]);
+  useSelectOnEditOpen(editing, panelContentRef);
 
   if (!label) return null;
 
@@ -470,24 +494,7 @@ export function MetadataLinkEditChip({
   const resolvedEmpty = resolveEmptyLabel(label, emptyLabel, emptyDisplay);
   const close = () => setEditing(false);
 
-  useEffect(() => {
-    if (!editing) return undefined;
-    const id = requestAnimationFrame(() => {
-      const root = panelContentRef.current;
-      const input = root?.querySelector?.("input, textarea, select");
-      if (input && typeof input.focus === "function") {
-        input.focus();
-        if (typeof input.select === "function") {
-          try {
-            input.select();
-          } catch {
-            // ignore
-          }
-        }
-      }
-    });
-    return () => cancelAnimationFrame(id);
-  }, [editing]);
+  useSelectOnEditOpen(editing, panelContentRef);
 
   if (!label) return null;
 
