@@ -92,10 +92,25 @@
 /* Visual Normal (TipTap) — match read-view prose rhythm */
 .visual-md-editor.ProseMirror {
   min-height: 7.5rem;
+  /* Tiny gutter: disc glyphs can still kiss overflow-x-clip edges when zoomed. */
+  padding-left: 0.35rem;
 }
 .visual-md-editor.ProseMirror p {
   margin-top: 0.5rem;
   margin-bottom: 0.5rem;
+}
+/*
+ * TipTap wraps each list item in <p>. With list-style-position:inside, a block
+ * <p> drops the text onto the next line under the marker — make the first
+ * paragraph inline so "1. text" stays on one line.
+ */
+.visual-md-editor.ProseMirror li > p {
+  display: inline;
+  margin: 0;
+}
+.visual-md-editor.ProseMirror li > p + p {
+  display: block;
+  margin-top: 0.5rem;
 }
 .visual-md-editor.ProseMirror h1 {
   margin-top: 1.5rem;
@@ -127,15 +142,27 @@
 .dark .visual-md-editor.ProseMirror h3 {
   color: rgb(241 245 249); /* slate-100 */
 }
+/*
+ * Inside markers (not outside): outside ::marker paints outside the box and
+ * gets clipped by StickyThenScroll overflow-x-clip when zoomed. First <p> in
+ * each li is display:inline above so layout stays "1. text" on one line.
+ */
 .visual-md-editor.ProseMirror ul {
   list-style-type: disc;
-  padding-left: 1.25rem;
+  list-style-position: inside;
+  padding-left: 0.15rem;
   margin: 0.5rem 0;
 }
 .visual-md-editor.ProseMirror ol {
   list-style-type: decimal;
-  padding-left: 1.25rem;
+  list-style-position: inside;
+  padding-left: 0.15rem;
   margin: 0.5rem 0;
+}
+.visual-md-editor.ProseMirror li > ul,
+.visual-md-editor.ProseMirror li > ol {
+  padding-left: 1rem;
+  margin-top: 0.25rem;
 }
 .visual-md-editor.ProseMirror ul[data-type="taskList"] {
   list-style: none;

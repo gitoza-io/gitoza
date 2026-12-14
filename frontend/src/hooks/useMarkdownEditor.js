@@ -323,6 +323,7 @@ export function useMarkdownEditor(value, onChange, options = {}) {
       onBlur,
       onKeyDown: handleKeyDown,
       disabled,
+      spellCheck: false,
       ...overrides,
     }),
     [value, onChange, onBlur, handleKeyDown, disabled],

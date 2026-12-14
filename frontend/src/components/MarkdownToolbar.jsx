@@ -18,12 +18,8 @@ import { MARKDOWN_EDITOR_MODES } from "../utils/markdownSmartPaste";
 const btnCls =
   "rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300";
 
-const flavorBtnBase =
-  "rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-40";
-const flavorBtnIdle =
-  "text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-300";
-const flavorBtnActive =
-  "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300";
+const flavorBtnCls =
+  "rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300";
 
 const BLOCKED_IN_TABLE_LABEL = "Not supported inside tables";
 
@@ -39,46 +35,30 @@ function ToolbarIconTip({ label, children }) {
   );
 }
 
-/** Compact Normal/Markdown flush with the tool cluster (not a far-right island). */
+/**
+ * Single switch: shows only the inactive mode (click to switch).
+ * In rich text → "Markdown"; in Markdown → "Rich text".
+ */
 function EditFlavorToggle({ editFlavor, onEditFlavorChange, disabled }) {
   if (typeof onEditFlavorChange !== "function") return null;
-  const flavor =
-    editFlavor === MARKDOWN_EDITOR_MODES.markdown
-      ? MARKDOWN_EDITOR_MODES.markdown
-      : MARKDOWN_EDITOR_MODES.normal;
+  const isMarkdown = editFlavor === MARKDOWN_EDITOR_MODES.markdown;
+  const next = isMarkdown
+    ? MARKDOWN_EDITOR_MODES.normal
+    : MARKDOWN_EDITOR_MODES.markdown;
+  const label = isMarkdown ? "Rich text" : "Markdown";
+  const tip = isMarkdown ? "Switch to rich text" : "Switch to raw Markdown";
   return (
-    <div
-      className="flex shrink-0 items-center gap-0.5"
-      role="group"
-      aria-label="Edit format"
-    >
-      <Tooltip label="Edit as formatted text" placement="bottom">
-        <button
-          type="button"
-          onClick={() => onEditFlavorChange(MARKDOWN_EDITOR_MODES.normal)}
-          disabled={disabled}
-          className={`${flavorBtnBase} ${
-            flavor === MARKDOWN_EDITOR_MODES.normal ? flavorBtnActive : flavorBtnIdle
-          }`}
-          aria-pressed={flavor === MARKDOWN_EDITOR_MODES.normal}
-        >
-          Normal
-        </button>
-      </Tooltip>
-      <Tooltip label="Edit raw Markdown" placement="bottom">
-        <button
-          type="button"
-          onClick={() => onEditFlavorChange(MARKDOWN_EDITOR_MODES.markdown)}
-          disabled={disabled}
-          className={`${flavorBtnBase} ${
-            flavor === MARKDOWN_EDITOR_MODES.markdown ? flavorBtnActive : flavorBtnIdle
-          }`}
-          aria-pressed={flavor === MARKDOWN_EDITOR_MODES.markdown}
-        >
-          Markdown
-        </button>
-      </Tooltip>
-    </div>
+    <Tooltip label={tip} placement="bottom">
+      <button
+        type="button"
+        onClick={() => onEditFlavorChange(next)}
+        disabled={disabled}
+        className={flavorBtnCls}
+        aria-label={tip}
+      >
+        {label}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -301,42 +281,30 @@ export default function MarkdownToolbar({
             {mermaidBtn}
             {linkBtn}
             {imageBtn ? (
-              <div className="inline-flex items-center gap-1">
-                <ToolbarIconTip
-                  label={
-                    imageSyncBlocked && imageTooltip
-                      ? imageTooltip
-                      : "Insert image"
-                  }
-                >
-                  {imageBtn}
-                </ToolbarIconTip>
-                {imageSyncBlocked && onImageConfigureClick ? (
-                  <button
-                    type="button"
-                    onClick={onImageConfigureClick}
-                    className="text-xs font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
-                  >
-                    Configure
-                  </button>
-                ) : null}
-              </div>
+              <ToolbarIconTip
+                label={
+                  imageSyncBlocked && imageTooltip
+                    ? imageTooltip
+                    : "Insert image"
+                }
+              >
+                {imageBtn}
+              </ToolbarIconTip>
             ) : null}
             {rightContent ? (
               <div className="ml-1 flex min-w-0 shrink items-center gap-2">
                 {rightContent}
               </div>
             ) : null}
-            <div
-              className="ml-0.5 flex shrink-0 items-center gap-0.5 border-l border-slate-200 pl-1 dark:border-slate-600"
-              aria-hidden={!onEditFlavorChange}
-            >
-              <EditFlavorToggle
-                editFlavor={flavor}
-                onEditFlavorChange={onEditFlavorChange}
-                disabled={disabled}
-              />
-            </div>
+            {typeof onEditFlavorChange === "function" ? (
+              <div className="ml-0.5 flex shrink-0 items-center gap-0.5 border-l border-slate-200 pl-1 dark:border-slate-600">
+                <EditFlavorToggle
+                  editFlavor={flavor}
+                  onEditFlavorChange={onEditFlavorChange}
+                  disabled={disabled}
+                />
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

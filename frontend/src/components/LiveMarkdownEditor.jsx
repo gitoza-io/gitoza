@@ -535,6 +535,7 @@ const LiveMarkdownEditor = forwardRef(function LiveMarkdownEditor(
         readOnly
         aria-hidden
         tabIndex={-1}
+        spellCheck={false}
         className={`${textClassName} pointer-events-none absolute left-0 top-0 w-full invisible`}
       />
       <div className="relative w-full">
@@ -563,6 +564,7 @@ const LiveMarkdownEditor = forwardRef(function LiveMarkdownEditor(
                 onKeyDown={(e) => handleKeyDown(e, blockIndex)}
                 onPaste={(e) => handlePaste(e, blockIndex)}
                 disabled={disabled}
+                spellCheck={false}
                 placeholder={isFirstText ? placeholder : undefined}
                 aria-label={isFirstText ? ariaLabel : undefined}
                 rows={1}
