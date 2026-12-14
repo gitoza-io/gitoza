@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CommentStream from "./CommentStream";
 import { useGitUserName } from "../hooks/useGitUserName";
-import { ChevronDown, FilePlus2, Save, Table2, X } from "lucide-react";
+import { FilePlus2, MoreHorizontal, Save, Table2, X } from "lucide-react";
 import CaseBreadcrumb from "./CaseBreadcrumb";
 import { CustomFieldsEditStrip } from "./CaseCustomFields";
 import {
@@ -17,6 +17,11 @@ import DetailPanel from "./DetailPanel";
 import DetailPlainTitle from "./DetailPlainTitle";
 import MetadataMoreFields from "./MetadataMoreFields";
 import Tooltip from "./Tooltip";
+import ToolbarPopover from "./ToolbarPopover";
+import {
+  SORT_DROPDOWN_CONTAINER_CLASS,
+  SORT_OPTION_ROW_CLASS,
+} from "./SortDropdown";
 import DetailPanelEmpty from "./DetailPanelEmpty";
 import ApproveStatusBadge from "./ApproveStatusBadge";
 import MarkdownEditorChrome from "./MarkdownEditorChrome";
@@ -131,7 +136,7 @@ function CaseEditorPanel({
   const [measuredBodyHeight, setMeasuredBodyHeight] = useState(null);
   const [caseTemplates, setCaseTemplates] = useState([]);
   const [templatesLoading, setTemplatesLoading] = useState(false);
-  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [saveTemplateModalOpen, setSaveTemplateModalOpen] = useState(false);
   const [saveTemplateName, setSaveTemplateName] = useState("");
   const [saveTemplateError, setSaveTemplateError] = useState("");
@@ -145,7 +150,7 @@ function CaseEditorPanel({
   const prevInitKeyRef = useRef(null);
   const titleInputRef = useRef(null);
   const bodyMeasureRef = useRef(null);
-  const templateMenuRef = useRef(null);
+  const moreMenuRef = useRef(null);
   /**
    * Form fields have been filled from the current `caseDetail` for this selection (after effect runs).
    * Without this, one render can have tree+API aligned on case B while React state still holds A's draft
@@ -346,7 +351,7 @@ function CaseEditorPanel({
   useEffect(() => {
     if (editorLocked || !repoSlug || !caseDetailReady) {
       setCaseTemplates([]);
-      setTemplateMenuOpen(false);
+      setMoreMenuOpen(false);
       return;
     }
     let cancelled = false;
@@ -366,30 +371,11 @@ function CaseEditorPanel({
     };
   }, [editorLocked, repoSlug, caseDetailReady, selectedCaseFilePath]);
 
-  useEffect(() => {
-    if (!templateMenuOpen) return;
-    const onDocPointerDown = (ev) => {
-      if (!templateMenuRef.current) return;
-      if (!templateMenuRef.current.contains(ev.target)) {
-        setTemplateMenuOpen(false);
-      }
-    };
-    const onDocKeyDown = (ev) => {
-      if (ev.key === "Escape") setTemplateMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDocPointerDown);
-    document.addEventListener("keydown", onDocKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onDocPointerDown);
-      document.removeEventListener("keydown", onDocKeyDown);
-    };
-  }, [templateMenuOpen]);
-
   const handleInsertTemplate = useCallback(
     async (filePath) => {
       if (!filePath || !repoSlug) {
         setError("Connect a workspace repository to load templates from disk.");
-        setTemplateMenuOpen(false);
+        setMoreMenuOpen(false);
         return;
       }
       setError("");
@@ -400,13 +386,14 @@ function CaseEditorPanel({
       } catch (err) {
         setError(err?.response?.data?.detail || err?.message || "Failed to load template");
       } finally {
-        setTemplateMenuOpen(false);
+        setMoreMenuOpen(false);
       }
     },
     [repoSlug],
   );
 
   const handleOpenSaveTemplateModal = useCallback(async () => {
+    setMoreMenuOpen(false);
     await flush();
     setSaveTemplateName("");
     setSaveTemplateError("");
@@ -964,49 +951,91 @@ function CaseEditorPanel({
                               </button>
                             </span>
                           </Tooltip>
-                          <button
-                            type="button"
-                            onClick={handleOpenSaveTemplateModal}
-                            disabled={editorLocked || saveTemplateSubmitting || !repoSlug}
-                            title={!repoSlug ? "Connect a repository to save templates under .gitoza/test/templates/" : "Save as template"}
-                            aria-label="Save as template"
-                            className="inline-flex shrink-0 items-center justify-center rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300"
-                          >
-                            <Save className="h-4 w-4" />
-                          </button>
-                          <div className="relative shrink-0" ref={templateMenuRef}>
-                            <button
-                              type="button"
-                              onClick={() => setTemplateMenuOpen((v) => !v)}
-                              disabled={editorLocked || templatesLoading || !repoSlug}
-                              title={!repoSlug ? "Connect a workspace repository to use templates" : "Insert template"}
-                              aria-label="Insert template"
-                              className="inline-flex min-w-[7.5rem] items-center justify-between gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                          <div className="relative shrink-0" ref={moreMenuRef}>
+                            <Tooltip
+                              label={
+                                !repoSlug
+                                  ? "Connect a repository to use templates"
+                                  : "Templates"
+                              }
+                              placement="bottom"
                             >
-                              <span>Template</span>
-                              <ChevronDown className="h-3.5 w-3.5" />
-                            </button>
-                            {templateMenuOpen ? (
-                              <div className="absolute right-0 z-30 mt-1 w-full overflow-hidden rounded-ui border border-slate-200 bg-white shadow-lg dark:border-slate-600 dark:bg-slate-900">
-                                <div className="max-h-64 overflow-y-auto py-1">
-                                  {caseTemplates.length > 0 ? (
+                              <span className="inline-flex shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setMoreMenuOpen((v) => !v)}
+                                  disabled={editorLocked || !repoSlug}
+                                  aria-label="More tools"
+                                  aria-haspopup="menu"
+                                  aria-expanded={moreMenuOpen}
+                                  className="inline-flex shrink-0 items-center justify-center rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300"
+                                >
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </button>
+                              </span>
+                            </Tooltip>
+                            <ToolbarPopover
+                              open={moreMenuOpen}
+                              onClose={() => setMoreMenuOpen(false)}
+                              anchorRef={moreMenuRef}
+                              align="right"
+                            >
+                              <div
+                                className={`${SORT_DROPDOWN_CONTAINER_CLASS} flex min-w-[12rem] max-w-[16rem] flex-col`}
+                                role="menu"
+                                aria-label="Templates"
+                              >
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  disabled={saveTemplateSubmitting || !repoSlug}
+                                  className={SORT_OPTION_ROW_CLASS}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleOpenSaveTemplateModal();
+                                  }}
+                                >
+                                  <Save className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
+                                  <span className="min-w-0 flex-1 truncate">Save as template</span>
+                                </button>
+                                <div
+                                  className="mx-1 my-1 border-t border-slate-200 dark:border-slate-600"
+                                  role="separator"
+                                />
+                                <p className="px-2.5 pb-0.5 pt-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                                  Use template
+                                </p>
+                                <div className="max-h-56 overflow-y-auto">
+                                  {templatesLoading ? (
+                                    <p className="px-2.5 py-1.5 text-xs text-slate-500 dark:text-slate-400">
+                                      Loading…
+                                    </p>
+                                  ) : caseTemplates.length > 0 ? (
                                     caseTemplates.map((t) => (
                                       <button
                                         key={t.file_path}
                                         type="button"
-                                        onClick={() => handleInsertTemplate(t.file_path)}
-                                        className="block w-full truncate px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                                        role="menuitem"
+                                        className={SORT_OPTION_ROW_CLASS}
                                         title={t.stem || t.file_path}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleInsertTemplate(t.file_path);
+                                        }}
                                       >
-                                        {t.stem || t.file_path}
+                                        <span className="min-w-0 flex-1 truncate">
+                                          {t.stem || t.file_path}
+                                        </span>
                                       </button>
                                     ))
                                   ) : (
-                                    <p className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">No templates available.</p>
+                                    <p className="px-2.5 py-1.5 text-xs text-slate-500 dark:text-slate-400">
+                                      No templates available.
+                                    </p>
                                   )}
                                 </div>
                               </div>
-                            ) : null}
+                            </ToolbarPopover>
                           </div>
                         </>
                       }
