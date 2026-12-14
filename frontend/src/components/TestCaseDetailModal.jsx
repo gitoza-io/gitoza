@@ -34,11 +34,14 @@ const LIST_UL_CLASS_BY_DEPTH = [
 
 function unorderedListClass(depth) {
   const marker = LIST_UL_CLASS_BY_DEPTH[Math.min(depth, LIST_UL_CLASS_BY_DEPTH.length - 1)];
-  return `my-2 ${marker} space-y-1 pl-6 text-sm text-ink marker:text-slate-400 dark:text-slate-100 dark:marker:text-slate-500`;
+  /* pl-1: inside discs can still clip 1px under overflow-x-clip when zoomed */
+  const nestPad = depth > 0 ? "pl-4" : "pl-1";
+  return `my-2 ${marker} list-inside space-y-1 ${nestPad} text-sm text-ink marker:text-slate-400 dark:text-slate-100 dark:marker:text-slate-500`.trim();
 }
 
-function orderedListClass() {
-  return "my-2 list-decimal space-y-1 pl-6 text-sm text-ink marker:text-slate-400 dark:text-slate-100 dark:marker:text-slate-500";
+function orderedListClass(depth = 0) {
+  const nestPad = depth > 0 ? "pl-4" : "pl-1";
+  return `my-2 list-decimal list-inside space-y-1 ${nestPad} text-sm text-ink marker:text-slate-400 dark:text-slate-100 dark:marker:text-slate-500`.trim();
 }
 
 /**
@@ -91,7 +94,7 @@ function renderMarkdownListNodes(nodes, depth, inlineOpts, k) {
 
     const Tag = group.kind === "ol" ? "ol" : "ul";
     const className =
-      group.kind === "ol" ? orderedListClass() : unorderedListClass(depth);
+      group.kind === "ol" ? orderedListClass(depth) : unorderedListClass(depth);
     return (
       <Tag key={k()} className={className}>
         {group.items.map((item, j) => (
