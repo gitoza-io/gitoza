@@ -174,6 +174,7 @@ const VisualMarkdownEditor = forwardRef(function VisualMarkdownEditor(
           ]
             .filter(Boolean)
             .join(" "),
+          spellcheck: "false",
           ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
         },
         handlePaste: (_view, event) => {

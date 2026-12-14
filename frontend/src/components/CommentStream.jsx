@@ -135,6 +135,7 @@ function CommentStream({
             placeholder="Write a comment…"
             rows={2}
             disabled={disabled || posting}
+            spellCheck={false}
             className="w-full resize-y overflow-x-hidden rounded border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 outline-none ring-indigo-400 placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
             aria-label="Comment text"
           />

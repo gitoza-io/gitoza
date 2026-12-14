@@ -651,7 +651,7 @@ function CaseEditorPanel({
         <form onSubmit={handleCreate} className="flex min-h-0 flex-1 flex-col overflow-y-auto py-3">
           <div>
             <label htmlFor="new-tc-title" className={labelCls}>Title *</label>
-            <input id="new-tc-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Login with valid credentials" className={inputCls} />
+            <input id="new-tc-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Login with valid credentials" spellCheck={false} className={inputCls} />
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               Case ID is assigned automatically when you create.
             </p>

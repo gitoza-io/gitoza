@@ -301,26 +301,15 @@ export default function MarkdownToolbar({
             {mermaidBtn}
             {linkBtn}
             {imageBtn ? (
-              <div className="inline-flex items-center gap-1">
-                <ToolbarIconTip
-                  label={
-                    imageSyncBlocked && imageTooltip
-                      ? imageTooltip
-                      : "Insert image"
-                  }
-                >
-                  {imageBtn}
-                </ToolbarIconTip>
-                {imageSyncBlocked && onImageConfigureClick ? (
-                  <button
-                    type="button"
-                    onClick={onImageConfigureClick}
-                    className="text-xs font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300"
-                  >
-                    Configure
-                  </button>
-                ) : null}
-              </div>
+              <ToolbarIconTip
+                label={
+                  imageSyncBlocked && imageTooltip
+                    ? imageTooltip
+                    : "Insert image"
+                }
+              >
+                {imageBtn}
+              </ToolbarIconTip>
             ) : null}
             {rightContent ? (
               <div className="ml-1 flex min-w-0 shrink items-center gap-2">

@@ -92,6 +92,7 @@ export default function DetailPlainTitle({
       value={value}
       aria-label={ariaLabel}
       placeholder={placeholder}
+      spellCheck={false}
       onChange={(e) => onChange?.(e.target.value)}
       onBlur={() => setEditing(false)}
       onKeyDown={(e) => {
