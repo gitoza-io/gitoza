@@ -2,7 +2,8 @@ import { ArrowLeft, Box, ChevronDown, ChevronRight, Rocket, Pin } from "lucide-r
 import Tooltip from "./Tooltip";
 import {
   TreeRowGuides,
-  TREE_ROW_CONTENT_GAP,
+  COMPACT_TREE_PADDING_PER_LEVEL,
+  COMPACT_TREE_ROW_CONTENT_GAP,
   treeRowHoverFullWidthClass,
   treeRowSelectedFullWidthClass,
 } from "./SidebarSection";
@@ -29,13 +30,15 @@ function ReleaseTreeRow({
   ticketCount = undefined,
   /** Optional trailing controls before the count badge (e.g. sort on focused release). */
   headerActions = null,
+  treePaddingPerLevel = COMPACT_TREE_PADDING_PER_LEVEL,
+  treeContentGap = COMPACT_TREE_ROW_CONTENT_GAP,
 }) {
   const displayTicketCount = ticketCount ?? node.ticket_count ?? 0;
   const isRelease = node.is_release === true;
   const isProject = node.is_project === true;
   const canToggle = isRelease || isProject;
   const pathKey = node.directory_path;
-  const gap = TREE_ROW_CONTENT_GAP;
+  const gap = treeContentGap;
   const baseName = node.display_name ?? node.name ?? "";
   const projectName = node.project_name || node.project || "";
   const displayName =
@@ -111,7 +114,7 @@ function ReleaseTreeRow({
       onContextMenu={handleContextMenu}
       className={`group flex min-w-0 w-full cursor-pointer ${rowSurfaceClass}`}
     >
-      <TreeRowGuides level={level} />
+      <TreeRowGuides level={level} paddingPerLevel={treePaddingPerLevel} />
       <div
         className="flex min-w-0 flex-1 items-center gap-0.5 font-medium"
         style={{ paddingLeft: `${gap}px` }}

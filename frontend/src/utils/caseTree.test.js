@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCaseTree,
   buildGroupedCaseListEntries,
   buildProjectNodesFromDashboard,
   collectExpandKeysForFolderPath,
@@ -394,5 +395,39 @@ describe("treeContainsDirectoryPath", () => {
     expect(treeContainsDirectoryPath(wikiTree, ".gitoza/wiki")).toBe(false);
     expect(treeContainsDirectoryPath([], ".gitoza/wiki")).toBe(false);
     expect(treeContainsDirectoryPath(wikiTree, null)).toBe(false);
+  });
+});
+
+describe("buildCaseTree", () => {
+  it("preserves assigned_to on attached case nodes", () => {
+    const tree = [
+      {
+        name: "auth",
+        directory_path: ".gitoza/tickets/auth",
+        children: [],
+      },
+    ];
+    const rows = [
+      {
+        file_path: ".gitoza/tickets/auth/T-1.md",
+        case_id: "T-1",
+        title: "Fix login",
+        status: "open",
+        assigned_to: "alice",
+        ticket_type: "bug",
+      },
+      {
+        file_path: ".gitoza/tickets/auth/T-2.md",
+        case_id: "T-2",
+        title: "Unassigned",
+        status: "open",
+        assigned_to: null,
+      },
+    ];
+
+    const result = buildCaseTree(tree, rows);
+    expect(result[0].cases).toHaveLength(2);
+    expect(result[0].cases[0].assigned_to).toBe("alice");
+    expect(result[0].cases[1].assigned_to).toBeNull();
   });
 });

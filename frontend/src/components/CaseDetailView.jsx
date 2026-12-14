@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { renderMarkdown, priorityColors } from "./TestCaseDetailModal";
 import ApproveStatusBadge from "./ApproveStatusBadge";
 import AddedByLine from "./AddedByLine";
@@ -41,6 +42,7 @@ function capitalize(str) {
  *     error?: string,
  *   },
  *   suppressRepoAssignedTo?: boolean,
+ *   resetKey?: unknown,
  * }} props
  */
 function CaseDetailView({
@@ -54,7 +56,14 @@ function CaseDetailView({
   suppressRepoAssignedTo = false,
   onOpenTicket = null,
   onOpenWikiPage = null,
+  resetKey,
 }) {
+  const scrollRef = useRef(null);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [resetKey]);
+
   if (!testCase) return null;
 
   const tags = testCase.tags ?? [];
@@ -89,7 +98,10 @@ function CaseDetailView({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 py-3">
+      <div
+        ref={scrollRef}
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 py-3"
+      >
         <div className="flex flex-wrap items-stretch gap-2">
           {testCase.priority ? (
             <MetadataFieldRead

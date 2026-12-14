@@ -5,7 +5,10 @@ import ConfirmChangesTwoColumnLayout from "../components/ConfirmChangesTwoColumn
 import HiddenViewBanner from "../components/HiddenViewBanner";
 import { useRefetchWhenActive } from "../components/PersistentView";
 import SearchToggleButton from "../components/SearchToggleButton";
-import SidebarSection from "../components/SidebarSection";
+import SidebarSection, {
+  COMPACT_TREE_PADDING_PER_LEVEL,
+  COMPACT_TREE_ROW_CONTENT_GAP,
+} from "../components/SidebarSection";
 import TicketEditorPanel from "../components/TicketEditorPanel";
 import TicketProjectOverviewPanel from "../components/TicketProjectOverviewPanel";
 import TitleBarAddButton from "../components/TitleBarAddButton";
@@ -118,7 +121,6 @@ function TicketsPage({
   const [detailLoading, setDetailLoading] = useState(false);
   /** Bumped only after a successful detail GET so TicketEditorPanel re-hydrates. */
   const [ticketDetailLoadGeneration, setTicketDetailLoadGeneration] = useState(0);
-  const [isEditing, setIsEditing] = useState(false);
   /** One-shot: file path of a just-created ticket whose title should be focused/selected. */
   const [autoFocusTitlePath, setAutoFocusTitlePath] = useState(null);
   const [filterOptions, setFilterOptions] = useState({});
@@ -130,11 +132,9 @@ function TicketsPage({
   const retainSelectionPathRef = useRef(null);
   const ticketsRef = useRef([]);
   const ticketDetailFetchIdRef = useRef(0);
-  const isEditingRef = useRef(false);
   selectedPathRef.current = selectedPath;
   openedProjectPathRef.current = openedProjectPath;
   ticketsRef.current = tickets;
-  isEditingRef.current = isEditing;
   const { pinnedProjectPaths, isPinned, togglePin } = usePinnedProjects(activeRepoSlug, projectTree, {
     namespace: "tickets",
   });
@@ -329,7 +329,6 @@ function TicketsPage({
     retainSelectionPathRef.current = null;
     setSelectedPath(null);
     setTicketDetail(null);
-    setIsEditing(false);
     setAutoFocusTitlePath(null);
   }, []);
 
@@ -422,9 +421,10 @@ function TicketsPage({
       } else if (retainSelectionPathRef.current === path) {
         retainSelectionPathRef.current = null;
       }
+      // Detail panel is always writable; skip remote re-hydrate while open (same as former edit mode).
       const action = shouldApplyRefreshedDetail({
         stillThere,
-        isEditing: isEditingRef.current,
+        isEditing: true,
       });
       if (action === "clear") {
         clearTicketSelection();
@@ -433,7 +433,7 @@ function TicketsPage({
       if (action !== "apply") return;
       try {
         const fresh = await getTicketDetail(path, activeRepoSlug);
-        if (selectedPathRef.current !== path || isEditingRef.current) return;
+        if (selectedPathRef.current !== path) return;
         setTicketDetail(fresh);
         setTicketDetailLoadGeneration((g) => g + 1);
       } catch {
@@ -468,7 +468,6 @@ function TicketsPage({
   useEffect(() => {
     setSelectedPath(null);
     setTicketDetail(null);
-    setIsEditing(false);
     setAutoFocusTitlePath(null);
     setSelectedFolderPath(null);
     setOpenedProjectPath(null);
@@ -532,8 +531,6 @@ function TicketsPage({
   );
 
   /**
-   * Edit mode is preserved when switching tickets (same as test cases / IDE tabs);
-   * use Eye, clear selection, create, or archive toggle to exit edit.
    * Flush pending autosave before changing selection so PUT cannot race GET on return.
    */
   const handleSelectTicket = useCallback(
@@ -608,47 +605,7 @@ function TicketsPage({
   }, [pendingOpenTicket, handleOpenTicket, onPendingOpenTicketConsumed]);
 
   /**
-   * Toggle ticket edit mode. Optimistic: when switching to read-only, merge current draft
-   * into ticketDetail so the view shows the latest content without waiting for API.
-   */
-  const handleToggleEditTicket = (toEdit, draft) => {
-    if (toEdit === false && draft != null && selectedPath != null) {
-      setTicketDetail((prev) => {
-        if (!prev || prev.file_path !== selectedPath) return prev;
-        const tags = Array.isArray(draft.tags)
-          ? draft.tags
-          : (draft.tagsStr ?? "")
-              .split(",")
-              .map((t) => t.trim())
-              .filter(Boolean);
-        return {
-          ...prev,
-          title: draft.title ?? prev.title,
-          type: draft.type ?? prev.type,
-          status: draft.status ?? prev.status,
-          priority: draft.priority ?? prev.priority,
-          tags,
-          assigned_to:
-            draft.assigned_to !== undefined
-              ? (draft.assigned_to || "").trim() || null
-              : prev.assigned_to,
-          release:
-            draft.release !== undefined ? (draft.release || "").trim() || null : prev.release,
-          parent:
-            draft.parent !== undefined ? (draft.parent || "").trim() || null : prev.parent,
-          body: draft.body ?? prev.body,
-          params:
-            draft.params !== undefined && draft.params != null
-              ? draft.params
-              : prev.params,
-        };
-      });
-    }
-    setIsEditing(!!toEdit);
-  };
-
-  /**
-   * Instant create: write YAML with auto id, then open detail in edit mode.
+   * Instant create: write YAML with auto id, then open detail (title focused).
    */
   const openCreateForProjectPath = useCallback(
     async (folderPath) => {
@@ -687,7 +644,6 @@ function TicketsPage({
           setSelectedPath(res.file_path);
           await loadDetail(res.file_path);
           setAutoFocusTitlePath(res.file_path);
-          setIsEditing(true);
         } else {
           setTickets(items);
           ticketsRef.current = items;
@@ -803,7 +759,6 @@ function TicketsPage({
     setOpenedProjectPath(null);
     setCreatingProject(false);
     clearTicketSelection();
-    setIsEditing(false);
     setArchivedViewOpen(true);
   }, [searchOpen, handleCloseSearch, clearTicketSelection]);
 
@@ -1216,6 +1171,8 @@ function TicketsPage({
             searchOpen || openedProjectPath || archivedViewOpen ? null : togglePin
           }
           archivedView={archivedViewOpen}
+          treePaddingPerLevel={COMPACT_TREE_PADDING_PER_LEVEL}
+          treeContentGap={COMPACT_TREE_ROW_CONTENT_GAP}
         />
       </TreeScrollContainer>
     </TreeAreaHoverProvider>
@@ -1272,10 +1229,8 @@ function TicketsPage({
             selectedTicketFilePath={selectedPath}
             ticketDetailLoading={detailLoading}
             ticketDetailLoadGeneration={ticketDetailLoadGeneration}
-            isEditing={isEditing}
             autoFocusTitlePath={autoFocusTitlePath}
             onTitleFocused={handleTitleFocused}
-            onToggleEdit={handleToggleEditTicket}
             onSave={handleAutoSaveTicket}
             onPostComment={handlePostComment}
             onDeleteComment={handleDeleteComment}

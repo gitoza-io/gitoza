@@ -29,6 +29,7 @@ import Tooltip from "./Tooltip";
 import VirtualCaseList from "./VirtualCaseList";
 import {
   TreeRowGuides,
+  TREE_PADDING_PER_LEVEL,
   TREE_ROW_CONTENT_GAP,
   treeRowSelectedFullWidthClass,
   treeRowHoverFullWidthClass,
@@ -178,7 +179,14 @@ function CaseTree({
   onOpenFolder = null,
   /** () => void — leave folder focus (or pop one level; parent decides). */
   onCloseOpenedFolder = null,
+  /** Per-level guide indent (px). Tickets/Wiki pass compact; Test keeps default. */
+  treePaddingPerLevel = TREE_PADDING_PER_LEVEL,
+  /** Gap between guides and row content (px). */
+  treeContentGap = TREE_ROW_CONTENT_GAP,
 }) {
+  const compactLeafRows =
+    treePaddingPerLevel !== TREE_PADDING_PER_LEVEL ||
+    treeContentGap !== TREE_ROW_CONTENT_GAP;
   const [internalExpanded, setInternalExpanded] = useState(() => new Set());
   const isControlled = expandedProp !== undefined && onExpandedChange != null;
   const expanded = isControlled ? expandedProp : internalExpanded;
@@ -701,8 +709,8 @@ function CaseTree({
         {creatingProject && onCommitInlineProject && (
           <li>
             <div className="flex min-w-0">
-              <TreeRowGuides level={0} />
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded py-1.5" style={{ paddingLeft: `${TREE_ROW_CONTENT_GAP}px` }}>
+              <TreeRowGuides level={0} paddingPerLevel={treePaddingPerLevel} />
+              <div className="flex min-w-0 flex-1 items-center gap-2 rounded py-1.5" style={{ paddingLeft: `${treeContentGap}px` }}>
                 <Box className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" aria-hidden />
                 <InlineRenameInput
                   initialValue=""
@@ -719,6 +727,8 @@ function CaseTree({
             placeholder={creatingCasePlaceholder}
             error={creatingCaseError}
             onCommit={(val) => handleCommitInlineCaseRow(creatingCaseInPath, false, val)}
+            treePaddingPerLevel={treePaddingPerLevel}
+            treeContentGap={treeContentGap}
           />
         )}
         {treeWithCases.map((node) => (
@@ -737,6 +747,9 @@ function CaseTree({
             contextMenuTargetFolderNode={contextMenu?.node ?? null}
             onSelectCase={onSelectCase}
             caseRowRight={caseRowRight}
+            treePaddingPerLevel={treePaddingPerLevel}
+            treeContentGap={treeContentGap}
+            compactLeafRows={compactLeafRows}
             folderHeaderActions={folderHeaderActions}
             onContextMenu={(e, n) => {
               e.preventDefault();
@@ -816,15 +829,22 @@ function CaseTree({
   );
 }
 
-function InlineCreateFileRow({ level, placeholder, error, onCommit }) {
+function InlineCreateFileRow({
+  level,
+  placeholder,
+  error,
+  onCommit,
+  treePaddingPerLevel = TREE_PADDING_PER_LEVEL,
+  treeContentGap = TREE_ROW_CONTENT_GAP,
+}) {
   return (
     <li className="min-w-0 list-none">
       <div className="flex min-w-0 flex-col">
         <div className="flex min-w-0">
-          <TreeRowGuides level={level} />
+          <TreeRowGuides level={level} paddingPerLevel={treePaddingPerLevel} />
           <div
             className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5"
-            style={{ paddingLeft: `${TREE_ROW_CONTENT_GAP}px` }}
+            style={{ paddingLeft: `${treeContentGap}px` }}
           >
             <div className="flex min-w-0 items-center gap-2">
               <FilePlus2 className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" aria-hidden />
@@ -900,6 +920,9 @@ function TreeNode({
   onOpenFolder = null,
   onCloseOpenedFolder = null,
   archivedView = false,
+  treePaddingPerLevel = TREE_PADDING_PER_LEVEL,
+  treeContentGap = TREE_ROW_CONTENT_GAP,
+  compactLeafRows = false,
 }) {
   const hasChildren = (node.children?.length ?? 0) > 0;
   const hasCases = (node.cases?.length ?? 0) > 0;
@@ -914,7 +937,7 @@ function TreeNode({
       ? renameFolderConflict.displayName
       : null;
   const editableName = isProject ? (node.name || "").replace(/\.gitoza\.test$/i, "") : node.name;
-  const contentGap = TREE_ROW_CONTENT_GAP;
+  const contentGap = treeContentGap;
 
   const canBulkSelectFolder = hasCases || hasChildren || isProject;
   const treeCaseCount = collectCaseFilePaths(node).length;
@@ -1098,7 +1121,7 @@ function TreeNode({
         }`}
         data-folder-drop-header={multiSelectActive && folderDropTarget ? folderDropTarget : undefined}
       >
-        <TreeRowGuides level={level} />
+        <TreeRowGuides level={level} paddingPerLevel={treePaddingPerLevel} />
         <div
           className="flex min-w-0 flex-1 items-center gap-0.5 font-medium"
           style={{ paddingLeft: `${contentGap}px` }}
@@ -1279,6 +1302,9 @@ function TreeNode({
               onOpenFolder={onOpenFolder}
               onCloseOpenedFolder={onCloseOpenedFolder}
               archivedView={archivedView}
+              treePaddingPerLevel={treePaddingPerLevel}
+              treeContentGap={treeContentGap}
+              compactLeafRows={compactLeafRows}
             />
           ))}
           <VirtualCaseList
@@ -1327,6 +1353,9 @@ function TreeNode({
                   onCaseRowPointerDown={onCaseRowPointerDown}
                   showCaseId={showCaseId}
                   rowIcon={caseRowIcon}
+                  treePaddingPerLevel={treePaddingPerLevel}
+                  treeContentGap={treeContentGap}
+                  compactLeafRows={compactLeafRows}
                 />
               );
             }}
@@ -1337,12 +1366,14 @@ function TreeNode({
               placeholder={creatingCasePlaceholder}
               error={creatingCaseError}
               onCommit={(val) => onCommitInlineCase(node.directory_path, isProject, val)}
+              treePaddingPerLevel={treePaddingPerLevel}
+              treeContentGap={treeContentGap}
             />
           )}
           {isCreatingChild && (
             <li>
               <div className="flex min-w-0">
-                <TreeRowGuides level={level + 1} />
+                <TreeRowGuides level={level + 1} paddingPerLevel={treePaddingPerLevel} />
                 <div className="flex min-w-0 flex-1 items-center gap-2 py-1.5" style={{ paddingLeft: `${contentGap}px` }}>
                   <FolderPlus className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
                   <InlineRenameInput

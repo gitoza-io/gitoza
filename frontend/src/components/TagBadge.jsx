@@ -32,7 +32,7 @@ export function TagOptionRow({ tag, onMouseDown, onClick, className = "" }) {
       type="button"
       onMouseDown={onMouseDown}
       onClick={onClick}
-      className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs transition hover:bg-slate-50 dark:hover:bg-slate-700 ${className}`.trim()}
+      className={`flex w-full min-w-max items-center gap-2 px-2.5 py-1.5 text-left text-xs transition hover:bg-slate-50 dark:hover:bg-slate-700 ${className}`.trim()}
     >
       <TagBadge tag={tag} />
     </button>

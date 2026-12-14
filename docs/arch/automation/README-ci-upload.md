@@ -22,19 +22,28 @@ You can also open the mirrored/synced folder directly with **Open folder…** an
 
 ## Path convention (CI / team storage)
 
-Replace placeholders:
+Import requires XML under `{repo_slug}/test_results/` inside **at least one run folder** (flat `test_results/junit.xml` is ignored).
+
+**Recommended:**
+
+```
+{repo_slug}/test_results/{pipeline}/{build_id}/junit.xml
+{repo_slug}/test_results/{pipeline}/{build_id}/meta.json
+```
+
+**Also valid** (single run folder):
+
+```
+{repo_slug}/test_results/run-987/junit.xml
+```
+
+Deeper layouts (including an optional date segment) still work; the folder path under `test_results/` becomes the execution id.
 
 | Placeholder | Example |
 |-------------|---------|
 | `{repo_slug}` | Workspace slug in Gitoza |
 | `{pipeline}` | `nightly-api`, `pr-checks` |
-| `{date}` | `2024-06-01` (UTC date) |
 | `{build_id}` | GitHub `run_id`, Azure `Build.BuildId` |
-
-```
-{repo_slug}/test_results/{pipeline}/{date}/{build_id}/junit.xml
-{repo_slug}/test_results/{pipeline}/{date}/{build_id}/meta.json
-```
 
 ### Optional `meta.json`
 
@@ -86,10 +95,8 @@ jobs:
           REPO_SLUG: my-workspace-slug
           PIPELINE: pr-checks
           BUILD_ID: ${{ github.run_id }}
-          DATE: ${{ github.run_started_at }}
         run: |
-          DATE_DAY=$(date -u -d "$DATE" +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)
-          PREFIX="${REPO_SLUG}/test_results/${PIPELINE}/${DATE_DAY}/${BUILD_ID}"
+          PREFIX="${REPO_SLUG}/test_results/${PIPELINE}/${BUILD_ID}"
           echo "{\"branch\":\"${{ github.ref_name }}\",\"commit_sha\":\"${{ github.sha }}\",\"ci_url\":\"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" > meta.json
           aws s3 cp reports/junit.xml "s3://${BUCKET}/${PREFIX}/junit.xml"
           aws s3 cp meta.json "s3://${BUCKET}/${PREFIX}/meta.json"
@@ -128,10 +135,10 @@ steps:
       sourceFolder: 'reports'
       globExpressions: 'junit.xml'
       targetFolder: '$(repoSlug)/test_results/$(pipelineName)/$(Build.BuildId)'
-    displayName: Upload JUnit (adjust path to include date folder if needed)
+    displayName: Upload JUnit
 ```
 
-For Azure, set `build_id` to `$(Build.BuildId)` and add a date segment to match the layout above. Upload `meta.json` with a similar `aws s3 cp` or Azure CLI step.
+For Azure, set `build_id` to `$(Build.BuildId)`. Upload `meta.json` with a similar `aws s3 cp` or Azure CLI step.
 
 ---
 
@@ -140,7 +147,7 @@ For Azure, set `build_id` to `$(Build.BuildId)` and add a date segment to match 
 When `provider_type` is `local_path`, copy files into:
 
 ```
-{local_assets_path}/{repo_slug}/test_results/{pipeline}/{date}/{build_id}/junit.xml
+{local_assets_path}/{repo_slug}/test_results/{pipeline}/{build_id}/junit.xml
 ```
 
 Ensure the folder is readable from machines running Gitoza. Test Results will auto-open that `test_results` directory when no custom folder was saved yet.

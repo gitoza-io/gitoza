@@ -1,26 +1,33 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import CommentStream from "./CommentStream";
 import { useGitUserName } from "../hooks/useGitUserName";
-import { Pencil, Eye } from "lucide-react";
 import UpdatedByLine from "./UpdatedByLine";
+import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import { useMarkdownEditor } from "../hooks/useMarkdownEditor";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
 import { renderMarkdown } from "./TestCaseDetailModal";
 import DetailPanel from "./DetailPanel";
-import Tooltip from "./Tooltip";
+import MetadataMoreFields from "./MetadataMoreFields";
+import {
+  METADATA_VALUE_CLS,
+  METADATA_VALUE_DEFAULT_CLS,
+  MetadataInlineEditChip,
+  MetadataLinkEditChip,
+} from "./MetadataField";
 import ApproveStatusBadge from "./ApproveStatusBadge";
 import { useDebouncedAutoSave } from "../hooks/useDebouncedAutoSave";
 import { DEBOUNCE_MS } from "../constants/autoSave";
 import { registerAutoSaveFlush } from "../utils/autoSaveFlushRegistry";
 import AssigneeInput from "./AssigneeInput";
 import TicketIdsInput from "./TicketIdsInput";
+import TicketIdChip from "./TicketIdChip";
 import TicketIdTitleList from "./TicketIdTitleList";
 import TicketReleaseInput from "./TicketReleaseInput";
+import { ReleaseLinkContent } from "./ReleaseChip";
 import { normalizeRequirementIds, mergeRunCoversFromCases, enrichCasesRequirementIdsFromLive } from "../utils/requirementIds";
 import { fetchAllRunCases, getCaseDetail } from "../services/api";
 import RunBreakdownStats from "./RunBreakdownStats";
-import { formatReleaseLabel, resolveReleaseById } from "../utils/releaseLinks";
 
 const normalizeRunDraft = (d) => ({
   description: (d.description || "").trim(),
@@ -31,68 +38,6 @@ const normalizeRunDraft = (d) => ({
 
 function normalizeReleaseValue(v) {
   return (v || "").trim();
-}
-
-/** Read-only release chip with optional navigation. */
-function RunReleaseView({ releaseId, repoSlug, onNavigateToRelease = null }) {
-  const [row, setRow] = useState(undefined);
-  const id = normalizeReleaseValue(releaseId);
-
-  useEffect(() => {
-    if (!id || !repoSlug) {
-      setRow(null);
-      return undefined;
-    }
-    let cancelled = false;
-    resolveReleaseById(repoSlug, id).then((r) => {
-      if (!cancelled) setRow(r);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [id, repoSlug]);
-
-  if (!id) return null;
-
-  const resolved = row && row.release_id;
-  const loading = row === undefined;
-  const label = resolved ? formatReleaseLabel(row) : id;
-
-  let content;
-  if (resolved && onNavigateToRelease) {
-    content = (
-      <button
-        type="button"
-        onClick={() => onNavigateToRelease(id)}
-        className="text-sm font-semibold text-indigo-600 underline decoration-indigo-400/60 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
-      >
-        {label}
-      </button>
-    );
-  } else {
-    content = (
-      <span
-        className={`text-sm font-semibold ${
-          loading
-            ? "text-slate-400"
-            : resolved
-              ? "text-slate-800 dark:text-slate-100"
-              : "font-mono text-amber-700 dark:text-amber-400"
-        }`}
-      >
-        {label}
-      </span>
-    );
-  }
-
-  return (
-    <p className="mb-3 text-sm text-slate-700 dark:text-slate-300">
-      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-        Release{" "}
-      </span>
-      {content}
-    </p>
-  );
 }
 
 /** Prominent result summary: passed / failed / skipped / pending with color. */
@@ -126,9 +71,7 @@ function RunResultSummary({ run }) {
 }
 
 /**
- * Shared run summary panel with View / Edit mode (matching CaseEditorPanel pattern).
- * View: run name, description, comments.
- * Edit: editable description and assignee with debounced auto-save. Eye flushes pending draft before view mode.
+ * Shared run summary panel — display-first metadata with debounced auto-save when writable.
  */
 function RunSummaryPanel({
   run,
@@ -138,8 +81,6 @@ function RunSummaryPanel({
   reviewEnabled = true,
   footer = null,
   readOnly = false,
-  isEditing = false,
-  onToggleEdit,
   onSaveRun,
   onPostRunComment,
   onDeleteRunComment,
@@ -157,6 +98,8 @@ function RunSummaryPanel({
   const [measuredDescHeight, setMeasuredDescHeight] = useState(null);
   const [commentPosting, setCommentPosting] = useState(false);
   const [addingFromCases, setAddingFromCases] = useState(false);
+  const [forceShow, setForceShow] = useState(() => new Set());
+  const [editingField, setEditingField] = useState(null);
   const gitUserName = useGitUserName(repoSlug, gitProfileVersion);
 
   const prevRunKeyRef = useRef(null);
@@ -164,14 +107,9 @@ function RunSummaryPanel({
   const prevAssignedRef = useRef(null);
   const prevReqRef = useRef(null);
   const prevReleaseRef = useRef(null);
-  const descriptionEditRef = useRef(null);
   const descMeasureRef = useRef(null);
 
-  useEffect(() => {
-    if (isEditing && descriptionEditRef.current) {
-      descriptionEditRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [isEditing]);
+  const writable = Boolean(run) && !readOnly;
 
   useEffect(() => {
     if (!run) return;
@@ -189,19 +127,21 @@ function RunSummaryPanel({
       setLocalRequirementIds(serverReq);
       setLocalRelease(serverRelease);
       setError("");
+      setForceShow(new Set());
+      setEditingField(null);
       return;
     }
-    if (isEditing && run.description !== prevDescRef.current && localDesc === (prevDescRef.current ?? "")) {
+    if (!writable) return;
+    if (run.description !== prevDescRef.current && localDesc === (prevDescRef.current ?? "")) {
       prevDescRef.current = run.description;
       setLocalDesc(run.description || "");
     }
-    if (isEditing && run.assigned_to !== prevAssignedRef.current && localAssignedTo === (prevAssignedRef.current ?? "")) {
+    if (run.assigned_to !== prevAssignedRef.current && localAssignedTo === (prevAssignedRef.current ?? "")) {
       prevAssignedRef.current = run.assigned_to;
       setLocalAssignedTo(run.assigned_to || "");
     }
     const serverReqKey = serverReq.join("\n");
     if (
-      isEditing &&
       serverReqKey !== prevReqRef.current &&
       normalizeRequirementIds(localRequirementIds).join("\n") === (prevReqRef.current ?? "")
     ) {
@@ -209,29 +149,21 @@ function RunSummaryPanel({
       setLocalRequirementIds(serverReq);
     }
     if (
-      isEditing &&
       serverRelease !== prevReleaseRef.current &&
       normalizeReleaseValue(localRelease) === (prevReleaseRef.current ?? "")
     ) {
       prevReleaseRef.current = serverRelease;
       setLocalRelease(serverRelease);
     }
-  }, [isEditing, run, localDesc, localAssignedTo, localRequirementIds, localRelease]);
+  }, [writable, run, localDesc, localAssignedTo, localRequirementIds, localRelease]);
 
   useEffect(() => {
-    if (!isEditing) {
-      prevRunKeyRef.current = null;
-      prevDescRef.current = null;
-      prevAssignedRef.current = null;
-      prevReqRef.current = null;
-      prevReleaseRef.current = null;
-      setMeasuredDescHeight(null);
-    }
-  }, [isEditing]);
+    if (writable || !descMeasureRef.current) return;
+    setMeasuredDescHeight(null);
+  }, [writable]);
 
-  // When switching to edit mode, measure description text height with a hidden textarea then set editor height (same fix as CaseEditorPanel).
   useEffect(() => {
-    if (!isEditing || !descMeasureRef.current) return;
+    if (!writable || !descMeasureRef.current) return;
     let cancelled = false;
     const id = requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -244,7 +176,7 @@ function RunSummaryPanel({
       cancelled = true;
       cancelAnimationFrame(id);
     };
-  }, [isEditing, localDesc]);
+  }, [writable, localDesc]);
 
   const runDraft = {
     description: localDesc,
@@ -258,6 +190,20 @@ function RunSummaryPanel({
     requirementIds: normalizeRequirementIds(run),
     release: normalizeReleaseValue(run?.release),
   };
+
+  const displayRequirementIds = useMemo(
+    () => normalizeRequirementIds(localRequirementIds),
+    [localRequirementIds],
+  );
+
+  const revealField = useCallback((id) => {
+    setForceShow((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    setEditingField(id);
+  }, []);
 
   const handleAutoSaveRun = useCallback(
     async (draft, runIdFromHook) => {
@@ -280,7 +226,7 @@ function RunSummaryPanel({
   );
 
   const { flush } = useDebouncedAutoSave({
-    enabled: isEditing && !!run && !readOnly,
+    enabled: writable,
     key: run?.run_id,
     draft: runDraft,
     persisted: persistedRunDraft,
@@ -299,9 +245,7 @@ function RunSummaryPanel({
     setAddingFromCases(true);
     setError("");
     try {
-      // Always fetch full run-case list — cached panel rows often omit requirement_ids.
       const cases = await fetchAllRunCases(run.run_id, repoSlug);
-      // Run-case SQLite snapshots often have empty requirement_id; resolve from live cases.
       const enriched = await enrichCasesRequirementIdsFromLive(cases, (fp) =>
         getCaseDetail(fp, repoSlug),
       );
@@ -370,10 +314,12 @@ function RunSummaryPanel({
 
   const { toolbarProps, getLiveEditorProps } = useMarkdownEditor(localDesc, setLocalDesc, {
     onBlur: () => flush(),
+    disabled: readOnly,
     growWithContent: true,
     initialHeight: measuredDescHeight ?? undefined,
     livePreview: true,
     repoSlug,
+    entityKey: run?.run_id || null,
   });
 
   if (!run) return null;
@@ -386,192 +332,232 @@ function RunSummaryPanel({
     </p>
   ) : null;
 
-  // ─── Edit mode: sticky toolbar, only description body scrolls (same pattern as Case) ───
-  if (isEditing && !readOnly) {
-    const descEditorProps = getLiveEditorProps({
-      placeholder: "Add a description… (Markdown supported)",
-      "aria-label": "Run description (Markdown)",
-      className:
-        "min-h-[7.5rem] w-full overflow-y-hidden resize-none border-0 bg-transparent text-sm leading-relaxed text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-200 dark:placeholder:text-slate-500",
-      measureRef: descMeasureRef,
-    });
+  const panelTitle = run.name;
+  const panelBadge =
+    statusBadge ?? (
+      <ApproveStatusBadge status={run.approve_status} entityType="run" reviewEnabled={reviewEnabled} />
+    );
 
+  if (readOnly) {
     return (
-      <DetailPanel
-        title={run.name}
-        statusBadge={
-          statusBadge ?? (
-            <ApproveStatusBadge status={run.approve_status} entityType="run" reviewEnabled={reviewEnabled} />
-          )
-        }
-        subtitle={subtitle}
-        headerExtra={
-          <div className="flex items-center gap-2">
-            <Tooltip label="View" placement="bottom-end">
-              <button
-                type="button"
-                onClick={async () => {
-                  await flush();
-                  onToggleEdit?.(false);
-                }}
-                className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
-                aria-label="View"
-              >
-                <Eye className="h-4 w-4" />
-              </button>
-            </Tooltip>
-          </div>
-        }
-        footer={footer}
-        bodyScroll={false}
-      >
-        <div ref={descriptionEditRef} className="flex h-full min-h-0 flex-col overflow-hidden">
-          <RunResultSummary run={run} />
-          <div className="mb-3 px-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">Assigned to</span>
-            <div className="mt-1">
-              <AssigneeInput
-                value={localAssignedTo}
-                onChange={setLocalAssignedTo}
-                onBlur={() => flush()}
-                suggestions={allUsernames ?? []}
-                placeholder="Default for cases in this run"
-              />
-            </div>
-          </div>
-          <div className="mb-3 px-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
-              Release
+      <DetailPanel title={panelTitle} statusBadge={panelBadge} subtitle={subtitle} footer={footer}>
+        <RunResultSummary run={run} />
+
+        {run.assigned_to ? (
+          <p className="mb-3 text-sm text-slate-700 dark:text-slate-300">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Assigned to{" "}
             </span>
-            <div className="mt-1">
-              <TicketReleaseInput
-                value={localRelease}
-                onChange={(id) => {
-                  setLocalRelease(normalizeReleaseValue(id));
-                }}
-                onBlur={() => flush()}
-                repoSlug={repoSlug}
-              />
-            </div>
+            <span className="font-semibold">{run.assigned_to}</span>
+          </p>
+        ) : null}
+
+        {normalizeReleaseValue(run.release) ? (
+          <p className="mb-3 text-sm text-slate-700 dark:text-slate-300">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Release{" "}
+            </span>
+            <ReleaseLinkContent
+              releaseId={run.release}
+              repoSlug={repoSlug}
+              onNavigateToRelease={onNavigateToRelease}
+            />
+          </p>
+        ) : null}
+
+        {viewRequirementIds.length > 0 ? (
+          <div className="mb-3">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Covers
+            </span>
+            <TicketIdTitleList
+              ticketIds={viewRequirementIds}
+              repoSlug={repoSlug}
+              onOpenTicket={onOpenTicket}
+            />
           </div>
-          <div className="mb-3 px-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300">
-                Covers
-              </span>
-              <button
-                type="button"
-                onClick={handleAddFromCases}
-                disabled={addingFromCases}
-                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 dark:text-indigo-400 dark:hover:bg-slate-800"
-              >
-                {addingFromCases ? "Adding…" : "Add from cases in this run"}
-              </button>
-            </div>
-            <div className="mt-1">
-              <TicketIdsInput
-                value={localRequirementIds}
-                onChange={(ids) => {
-                  setLocalRequirementIds(normalizeRequirementIds(ids));
-                }}
-                repoSlug={repoSlug}
-              />
-            </div>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="sticky top-0 z-10 border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-              <MarkdownToolbar {...toolbarProps} />
-            </div>
-            <div className="relative px-2 py-2">
-              <BodyMarkdownEditor {...descEditorProps} />
-            </div>
-            {error && (
-              <div className="mb-3 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">
-                {error}
-              </div>
-            )}
-            {commentBlock ? <div className="mt-6 px-2">{commentBlock}</div> : null}
-            <div className="mt-6 px-2 pb-4">
-              <RunBreakdownStats
-                runId={run.run_id}
-                repoSlug={repoSlug}
-                totalCases={run.total_cases ?? 0}
-              />
-            </div>
-          </div>
+        ) : null}
+
+        {run.description ? (
+          <article className="prose-rex mb-3">{renderMarkdown(run.description, { repoSlug })}</article>
+        ) : (
+          <p className="mb-3 text-sm text-slate-400 dark:text-slate-500">No description.</p>
+        )}
+
+        {commentBlock ? <div className="mt-6">{commentBlock}</div> : null}
+
+        <div className="mt-6 pb-4">
+          <RunBreakdownStats runId={run.run_id} repoSlug={repoSlug} totalCases={run.total_cases ?? 0} />
         </div>
       </DetailPanel>
     );
   }
 
-  // ─── View mode (description rendered as Markdown in body area) ───
-  return (
-    <DetailPanel
-      title={run.name}
-      statusBadge={
-        statusBadge ?? (
-          <ApproveStatusBadge status={run.approve_status} entityType="run" reviewEnabled={reviewEnabled} />
-        )
-      }
-      subtitle={subtitle}
-      headerExtra={
-        onToggleEdit && !readOnly ? (
-          <Tooltip label="Edit" placement="bottom-end">
+  const descEditorProps = getLiveEditorProps({
+    placeholder: "Add a description… (Markdown supported)",
+    "aria-label": "Run description (Markdown)",
+    className:
+      "min-h-[7.5rem] w-full overflow-y-hidden resize-none border-0 bg-transparent text-sm leading-relaxed text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-200 dark:placeholder:text-slate-500",
+    measureRef: descMeasureRef,
+    onOpenTicket,
+  });
+
+  const hasRelease = !!normalizeReleaseValue(localRelease);
+  const hasCovers = displayRequirementIds.length > 0;
+  const showRelease =
+    hasRelease || forceShow.has("release") || editingField === "release";
+  const showCovers = hasCovers || forceShow.has("covers");
+  const moreFieldItems = [];
+  if (!hasRelease && !forceShow.has("release")) {
+    moreFieldItems.push({ id: "release", label: "Release" });
+  }
+  if (!hasCovers && !forceShow.has("covers")) {
+    moreFieldItems.push({ id: "covers", label: "Covers" });
+  }
+
+  const runMetadataStrip = (
+    <div className="flex flex-wrap items-stretch gap-x-1 gap-y-1">
+      <MetadataInlineEditChip
+        label="Assignee"
+        display={
+          localAssignedTo ? (
+            <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
+              {localAssignedTo}
+            </span>
+          ) : null
+        }
+        emptyDisplay="add"
+        editing={editingField === "assignee" ? true : undefined}
+        onEditingChange={(next) => {
+          if (!next && editingField === "assignee") setEditingField(null);
+        }}
+      >
+        {({ close }) => (
+          <AssigneeInput
+            value={localAssignedTo}
+            onChange={setLocalAssignedTo}
+            onBlur={() => {
+              void flush();
+              close();
+            }}
+            suggestions={allUsernames ?? []}
+            placeholder="Default for cases in this run"
+            embedded
+          />
+        )}
+      </MetadataInlineEditChip>
+      {showRelease ? (
+        <MetadataLinkEditChip
+          label="Release"
+          hasValue={hasRelease}
+          emptyDisplay="add"
+          editing={editingField === "release" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "release") setEditingField(null);
+          }}
+          linkContent={
+            <ReleaseLinkContent
+              releaseId={localRelease}
+              repoSlug={repoSlug}
+              onNavigateToRelease={onNavigateToRelease}
+            />
+          }
+        >
+          {({ close }) => (
+            <TicketReleaseInput
+              value={localRelease}
+              onChange={(id) => setLocalRelease(normalizeReleaseValue(id))}
+              onBlur={() => {
+                void flush();
+                close();
+              }}
+              repoSlug={repoSlug}
+              embedded
+            />
+          )}
+        </MetadataLinkEditChip>
+      ) : null}
+      {showCovers ? (
+        <MetadataLinkEditChip
+          label="Covers"
+          className="min-w-[12rem]"
+          hasValue={hasCovers}
+          emptyDisplay="add"
+          editing={editingField === "covers" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "covers") setEditingField(null);
+          }}
+          linkContent={
+            <div className="flex flex-wrap items-center gap-1">
+              {displayRequirementIds.map((id) => (
+                <TicketIdChip
+                  key={id}
+                  ticketId={id}
+                  repoSlug={repoSlug}
+                  onOpenTicket={onOpenTicket}
+                  showLabel={false}
+                />
+              ))}
+            </div>
+          }
+        >
+          <div className="w-full space-y-1">
             <button
               type="button"
-              onClick={() => onToggleEdit?.(true)}
-              className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
-              aria-label="Edit"
+              onClick={handleAddFromCases}
+              disabled={addingFromCases}
+              className="rounded px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 dark:text-indigo-400 dark:hover:bg-slate-800"
             >
-              <Pencil className="h-4 w-4" />
+              {addingFromCases ? "Adding…" : "Add from cases in this run"}
             </button>
-          </Tooltip>
-        ) : null
-      }
+            <TicketIdsInput
+              value={localRequirementIds}
+              onChange={(ids) => setLocalRequirementIds(normalizeRequirementIds(ids))}
+              repoSlug={repoSlug}
+              embedded
+            />
+          </div>
+        </MetadataLinkEditChip>
+      ) : null}
+      <MetadataMoreFields items={moreFieldItems} onSelect={revealField} />
+    </div>
+  );
+
+  return (
+    <DetailPanel
+      title={panelTitle}
+      statusBadge={panelBadge}
+      subtitle={subtitle}
       footer={footer}
+      bodyScroll={false}
     >
-      <RunResultSummary run={run} />
-
-      {run.assigned_to ? (
-        <p className="mb-3 text-sm text-slate-700 dark:text-slate-300">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Assigned to </span>
-          <span className="font-semibold">{run.assigned_to}</span>
-        </p>
-      ) : null}
-
-      <RunReleaseView
-        releaseId={run.release}
-        repoSlug={repoSlug}
-        onNavigateToRelease={onNavigateToRelease}
-      />
-
-      {viewRequirementIds.length > 0 ? (
-        <div className="mb-3">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Covers
-          </span>
-          <TicketIdTitleList
-            ticketIds={viewRequirementIds}
-            repoSlug={repoSlug}
-            onOpenTicket={onOpenTicket}
-          />
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <div className="shrink-0 px-2 pt-2">
+          <RunResultSummary run={run} />
+          <div className="px-1 pb-2 pt-1">{runMetadataStrip}</div>
         </div>
-      ) : null}
-
-      {run.description ? (
-        <article className="prose-rex mb-3">{renderMarkdown(run.description)}</article>
-      ) : (
-        <p className="mb-3 text-sm text-slate-400 dark:text-slate-500">No description.</p>
-      )}
-
-      {commentBlock ? <div className="mt-6">{commentBlock}</div> : null}
-
-      <div className="mt-6 pb-4">
-        <RunBreakdownStats
-          runId={run.run_id}
-          repoSlug={repoSlug}
-          totalCases={run.total_cases ?? 0}
-        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <MarkdownEditorChrome
+            isViewMode={toolbarProps.isViewMode}
+            onToggleViewEdit={toolbarProps.onToggleViewEdit}
+            disabled={readOnly}
+            stickyClassName="sticky top-0 z-10 border-b border-slate-200 bg-white px-2 pt-1 dark:border-slate-700 dark:bg-slate-900"
+            toolbar={<MarkdownToolbar {...toolbarProps} />}
+          >
+            <div className="relative px-2 pb-2 pt-1">
+              <BodyMarkdownEditor {...descEditorProps} />
+            </div>
+            {error ? (
+              <div className="mx-2 mb-3 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">
+                {error}
+              </div>
+            ) : null}
+            {commentBlock ? <div className="mt-6 px-2">{commentBlock}</div> : null}
+            <div className="mt-6 px-2 pb-4">
+              <RunBreakdownStats runId={run.run_id} repoSlug={repoSlug} totalCases={run.total_cases ?? 0} />
+            </div>
+          </MarkdownEditorChrome>
+        </div>
       </div>
     </DetailPanel>
   );

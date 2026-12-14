@@ -7,16 +7,19 @@ import {
 } from "../utils/entityLinkCommit";
 import { resolveTicketById, searchTicketsForLink } from "../utils/ticketLinks";
 
-/** Same footprint as other metadata edit inputs, fixed width so typing does not grow the chip. */
+/** Standalone footprint; embedded mode uses w-full instead. */
 const PARENT_INPUT_CLS =
-  "box-border h-8 min-h-[2rem] w-36 shrink-0 rounded border bg-white px-2 py-1 font-mono text-xs outline-none focus:ring-1 dark:bg-slate-950";
+  "box-border h-8 min-h-[2rem] rounded border bg-white px-2 py-1 font-mono text-xs outline-none focus:ring-1 dark:bg-slate-950";
+
+const PARENT_SUGGESTION_LIST_CLS =
+  "max-h-48 w-full overflow-y-auto rounded-ui border border-slate-200 bg-white text-xs shadow-sm dark:border-slate-600 dark:bg-slate-900";
 
 function ticketRowId(row) {
   return row?.ticket_id || "";
 }
 
 /**
- * Parent ticket id field with search autocomplete and soft unresolved hint.
+ * Parent ticket id field with search autocomplete.
  * Typing is buffered; only resolved ids are committed. Unmatched blur/Enter/Escape
  * reverts (or clears the add-chip draft). Chip size stays fixed while typing.
  */
@@ -24,18 +27,19 @@ export default function TicketParentInput({
   value = "",
   onChange,
   onPick = null,
+  onBlur: onBlurProp,
   repoSlug = null,
   excludeTicketId = null,
   disabled = false,
   className = "",
+  /** When true, suggestions render under the input (metadata popover); no portal. */
+  embedded = false,
 }) {
   const [draft, setDraft] = useState(value);
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [highlight, setHighlight] = useState(0);
-  const [resolved, setResolved] = useState(null);
-  const [resolving, setResolving] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState(null);
   const anchorRef = useRef(null);
   const searchGenRef = useRef(0);
@@ -46,6 +50,7 @@ export default function TicketParentInput({
   const highlightRef = useRef(highlight);
   const onChangeRef = useRef(onChange);
   const onPickRef = useRef(onPick);
+  const onBlurPropRef = useRef(onBlurProp);
 
   draftRef.current = draft;
   valueRef.current = value;
@@ -53,37 +58,13 @@ export default function TicketParentInput({
   highlightRef.current = highlight;
   onChangeRef.current = onChange;
   onPickRef.current = onPick;
+  onBlurPropRef.current = onBlurProp;
 
   useEffect(() => {
     if (!focused) setDraft(value);
   }, [value, focused]);
 
   const query = (focused ? draft : value).trim();
-  const draftDirty = !idsEqual(draft, value);
-  const showUnresolved = Boolean(query) && !resolving && resolved === null;
-  const hintWillNotSave = showUnresolved && focused && draftDirty;
-
-  useEffect(() => {
-    if (!query || !repoSlug) {
-      setResolved(null);
-      setResolving(false);
-      return undefined;
-    }
-    let cancelled = false;
-    setResolving(true);
-    const t = setTimeout(() => {
-      resolveTicketById(repoSlug, query).then((row) => {
-        if (!cancelled) {
-          setResolved(row);
-          setResolving(false);
-        }
-      });
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [query, repoSlug]);
 
   useEffect(() => {
     if (!focused || !repoSlug || disabled || !query) {
@@ -108,20 +89,20 @@ export default function TicketParentInput({
   const showDropdown = open && focused && suggestions.length > 0 && !disabled;
 
   const updateDropdownPosition = useCallback(() => {
-    if (!anchorRef.current) return;
+    if (embedded || !anchorRef.current) return;
     const rect = anchorRef.current.getBoundingClientRect();
     setDropdownStyle({
       position: "fixed",
       top: rect.bottom + 4,
       left: rect.left,
-      width: "16rem",
+      width: Math.max(rect.width, 16 * 16),
       height: "12rem",
       zIndex: 50,
     });
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
-    if (!showDropdown) {
+    if (embedded || !showDropdown) {
       setDropdownStyle(null);
       return undefined;
     }
@@ -133,7 +114,7 @@ export default function TicketParentInput({
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onScroll);
     };
-  }, [showDropdown, updateDropdownPosition]);
+  }, [embedded, showDropdown, updateDropdownPosition]);
 
   const finish = useCallback((unfocus) => {
     setOpen(false);
@@ -155,6 +136,12 @@ export default function TicketParentInput({
       }
       setOpen(false);
       setHighlight(0);
+      if (!onPickRef.current) {
+        requestAnimationFrame(() => {
+          const input = anchorRef.current?.querySelector?.("input");
+          input?.blur?.();
+        });
+      }
       return true;
     },
     [excludeTicketId],
@@ -270,36 +257,85 @@ export default function TicketParentInput({
     };
   }, []);
 
+  const suggestionList = showDropdown ? (
+    <ul
+      id="ticket-parent-link-list"
+      className={`${PARENT_SUGGESTION_LIST_CLS} ${embedded ? "mt-1.5" : ""}`}
+      style={embedded ? undefined : { ...dropdownStyle, zIndex: 60 }}
+      role="listbox"
+      {...(embedded ? {} : { "data-gitoza-floating": true })}
+    >
+      {suggestions.map((t, index) => {
+        const active = index === highlight;
+        return (
+          <li key={t.file_path || t.ticket_id} role="option" aria-selected={active}>
+            <button
+              type="button"
+              className={`flex w-full min-w-max flex-col items-start gap-0.5 px-2 py-1.5 text-left ${
+                active
+                  ? "bg-indigo-50 dark:bg-indigo-500/20"
+                  : "hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+              onMouseEnter={() => setHighlight(index)}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                applyPick(t.ticket_id || "");
+              }}
+            >
+              <span className="font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
+                {t.ticket_id}
+              </span>
+              <span className="truncate text-slate-600 dark:text-slate-300">
+                {t.title || "Untitled"}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  ) : null;
+
   return (
-    <div className={`relative w-36 shrink-0 ${className}`}>
-      <div ref={anchorRef} className="w-36">
+    <div
+      className={`relative ${
+        embedded ? "w-max min-w-[11rem] max-w-full" : "w-36 shrink-0"
+      } ${className}`.trim()}
+    >
+      <div ref={anchorRef} className={embedded ? "w-full min-w-[11rem]" : "w-36"}>
         <input
           type="text"
-          value={focused ? draft : value}
+          value={draft}
           disabled={disabled}
           onChange={(e) => {
-            const next = e.target.value;
-            setDraft(next);
-            if (!String(next).trim() && String(valueRef.current ?? "").trim()) {
-              onChangeRef.current?.("");
-            }
+            setDraft(e.target.value);
           }}
-          onFocus={() => {
+          onFocus={(e) => {
             if (blurTimerRef.current) {
               clearTimeout(blurTimerRef.current);
               blurTimerRef.current = null;
             }
-            setDraft(valueRef.current ?? "");
+            const committed = valueRef.current ?? "";
+            if (!idsEqual(draftRef.current, committed)) setDraft(committed);
             setFocused(true);
             setOpen(true);
+            const el = e.currentTarget;
+            const len = String(el.value ?? "").length;
+            try {
+              el.setSelectionRange(0, len);
+            } catch {
+              // ignore
+            }
           }}
           onBlur={() => {
             if (commitSyncFromDraft({ unfocus: true })) {
+              onBlurPropRef.current?.();
               return;
             }
             blurTimerRef.current = setTimeout(() => {
               blurTimerRef.current = null;
-              void commitFromQuery({ unfocus: true });
+              void commitFromQuery({ unfocus: true }).then(() => {
+                onBlurPropRef.current?.();
+              });
             }, 150);
           }}
           onKeyDown={(e) => {
@@ -328,65 +364,17 @@ export default function TicketParentInput({
             }
           }}
           placeholder="Ticket id…"
-          className={`${PARENT_INPUT_CLS} ${
-            showUnresolved
-              ? "border-amber-400 text-slate-800 focus:border-amber-500 focus:ring-amber-400/40 dark:border-amber-500/60 dark:text-slate-100 dark:focus:border-amber-500"
-              : "border-slate-300 text-slate-800 focus:border-indigo-500 focus:ring-indigo-400/40 dark:border-slate-500 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/30"
-          }`}
+          className={`${PARENT_INPUT_CLS} ${embedded ? "w-full" : "w-36 shrink-0"} border-slate-300 text-slate-800 focus:border-indigo-500 focus:ring-indigo-400/40 dark:border-slate-500 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/30`}
           aria-autocomplete="list"
           aria-expanded={showDropdown}
           aria-controls={showDropdown ? "ticket-parent-link-list" : undefined}
         />
       </div>
-      {showUnresolved ? (
-        <p
-          className="pointer-events-none absolute left-0 top-full z-20 mt-0.5 max-w-[14rem] whitespace-nowrap rounded bg-white/95 px-1 py-0.5 text-[10px] text-amber-600 shadow-sm dark:bg-slate-900/95 dark:text-amber-400"
-          role="status"
-        >
-          {hintWillNotSave
-            ? "No ticket with this id — will not be saved"
-            : "No ticket with this id (link will stay unresolved)"}
-        </p>
-      ) : null}
-      {showDropdown && dropdownStyle
-        ? createPortal(
-            <ul
-              id="ticket-parent-link-list"
-              className="overflow-y-auto rounded-ui border border-slate-200 bg-white text-xs shadow-lg dark:border-slate-600 dark:bg-slate-900"
-              style={dropdownStyle}
-              role="listbox"
-            >
-              {suggestions.map((t, index) => {
-                const active = index === highlight;
-                return (
-                  <li key={t.file_path || t.ticket_id} role="option" aria-selected={active}>
-                    <button
-                      type="button"
-                      className={`flex w-full flex-col items-start gap-0.5 px-2 py-1.5 text-left ${
-                        active
-                          ? "bg-indigo-50 dark:bg-indigo-500/20"
-                          : "hover:bg-slate-100 dark:hover:bg-slate-800"
-                      }`}
-                      onMouseEnter={() => setHighlight(index)}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        applyPick(t.ticket_id || "");
-                      }}
-                    >
-                      <span className="font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
-                        {t.ticket_id}
-                      </span>
-                      <span className="truncate text-slate-600 dark:text-slate-300">
-                        {t.title || "Untitled"}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>,
-            document.body,
-          )
-        : null}
+      {embedded
+        ? suggestionList
+        : showDropdown && dropdownStyle
+          ? createPortal(suggestionList, document.body)
+          : null}
     </div>
   );
 }

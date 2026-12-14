@@ -111,8 +111,7 @@ function ReleasesPage({
   const [ticketLoading, setTicketLoading] = useState(false);
   /** Bumped only after a successful detail GET so TicketEditorPanel re-hydrates. */
   const [ticketDetailLoadGeneration, setTicketDetailLoadGeneration] = useState(0);
-  const [isEditingTicket, setIsEditingTicket] = useState(false);
-  const [isEditingRelease, setIsEditingRelease] = useState(false);
+  const [releaseDetailLoadGeneration, setReleaseDetailLoadGeneration] = useState(0);
   /** When set, TicketEditorPanel focuses the title once after create. */
   const [autoFocusTitlePath, setAutoFocusTitlePath] = useState(null);
   const [filterOptions, setFilterOptions] = useState({});
@@ -379,14 +378,10 @@ function ReleasesPage({
     ticketDetailFetchIdRef.current += 1;
     setSelectedTicketPath(null);
     setTicketDetail(null);
-    setIsEditingTicket(false);
     setAutoFocusTitlePath(null);
     setTicketLoading(false);
   }, []);
 
-  useEffect(() => {
-    setIsEditingRelease(false);
-  }, [selectedReleasePath]);
 
   /**
    * Refresh releases tree data. While editing a ticket, keep the open detail draft
@@ -505,9 +500,8 @@ function ReleasesPage({
     setSelectedTicketPath(null);
     setReleaseDetail(null);
     setTicketDetail(null);
-    setIsEditingTicket(false);
-    setIsEditingRelease(false);
     setAutoFocusTitlePath(null);
+    setReleaseDetailLoadGeneration(0);
     setCreatingReleaseInProject(null);
     setCreateError("");
     setReleaseLoading(false);
@@ -599,6 +593,7 @@ function ReleasesPage({
         const d = await getReleaseDetail(filePath, activeRepoSlug);
         if (gen !== releaseLoadGenRef.current) return;
         setReleaseDetail(d);
+        setReleaseDetailLoadGeneration((g) => g + 1);
       } catch {
         if (gen !== releaseLoadGenRef.current) return;
         setReleaseDetail(null);
@@ -631,7 +626,6 @@ function ReleasesPage({
     (releaseId) => {
       setSelectedTicketPath(null);
       setTicketDetail(null);
-      setIsEditingTicket(false);
       ensureReleaseContext(releaseId);
     },
     [ensureReleaseContext],
@@ -646,7 +640,6 @@ function ReleasesPage({
       if (parsed.isProjectRoot) {
         setSelectedTicketPath(null);
         setTicketDetail(null);
-        setIsEditingTicket(false);
         setSelectedReleasePath(null);
         setReleaseDetail(null);
         loadProjectReleases(parsed.projectName);
@@ -665,7 +658,6 @@ function ReleasesPage({
       const filePath = ticket?.file_path;
       if (!filePath || !activeRepoSlug) return;
       await flushAllAutoSavesBeforeSync();
-      setIsEditingRelease(false);
       setSelectedTicketPath(filePath);
       const fetchId = ++ticketDetailFetchIdRef.current;
       setTicketLoading(true);
@@ -913,7 +905,6 @@ function ReleasesPage({
         if (res?.file_path) {
           await handleSelectTicket({ file_path: res.file_path, release: releaseId });
           setAutoFocusTitlePath(res.file_path);
-          setIsEditingTicket(true);
         }
         void refreshStatusCounts();
         onAfterRepoWrite?.();
@@ -991,8 +982,6 @@ function ReleasesPage({
           setCreateError("");
           setSelectedTicketPath(null);
           setTicketDetail(null);
-          setIsEditingTicket(false);
-
           invalidateProject(projectName);
           await reloadProjectReleases(projectName, {
             status: lifecycleStatusRef.current || undefined,
@@ -1215,53 +1204,6 @@ function ReleasesPage({
     ],
   );
 
-  const handleToggleEditTicket = useCallback((toEdit, draft) => {
-    if (toEdit === false && draft != null && selectedTicketPath != null) {
-      setTicketDetail((prev) => {
-        if (!prev || prev.file_path !== selectedTicketPath) return prev;
-        const tags = Array.isArray(draft.tags)
-          ? draft.tags
-          : (draft.tagsStr ?? "")
-              .split(",")
-              .map((t) => t.trim())
-              .filter(Boolean);
-        return {
-          ...prev,
-          title: draft.title ?? prev.title,
-          type: draft.type ?? prev.type,
-          status: draft.status ?? prev.status,
-          priority: draft.priority ?? prev.priority,
-          tags,
-          assigned_to:
-            draft.assigned_to !== undefined
-              ? (draft.assigned_to || "").trim() || null
-              : prev.assigned_to,
-          release:
-            draft.release !== undefined ? (draft.release || "").trim() || null : prev.release,
-          parent:
-            draft.parent !== undefined ? (draft.parent || "").trim() || null : prev.parent,
-          body: draft.body ?? prev.body,
-        };
-      });
-    }
-    setIsEditingTicket(!!toEdit);
-  }, [selectedTicketPath]);
-
-  const handleToggleEditRelease = useCallback((toEdit, draft) => {
-    if (toEdit === false && draft != null && selectedReleasePath != null) {
-      setReleaseDetail((prev) => {
-        if (!prev || prev.file_path !== selectedReleasePath) return prev;
-        return {
-          ...prev,
-          name: draft.name ?? prev.name,
-          status: draft.status ?? prev.status,
-          body: draft.body ?? prev.body,
-        };
-      });
-    }
-    setIsEditingRelease(!!toEdit);
-  }, [selectedReleasePath]);
-
   const handlePostComment = useCallback(
     async (filePath, text) => {
       if (!activeRepoSlug) return;
@@ -1367,10 +1309,8 @@ function ReleasesPage({
           selectedTicketFilePath={selectedTicketPath}
           ticketDetailLoading={ticketLoading}
           ticketDetailLoadGeneration={ticketDetailLoadGeneration}
-          isEditing={isEditingTicket}
           autoFocusTitlePath={autoFocusTitlePath}
           onTitleFocused={handleTitleFocused}
-          onToggleEdit={handleToggleEditTicket}
           onSave={handleAutoSaveTicket}
           onPostComment={handlePostComment}
           onDeleteComment={handleDeleteComment}
@@ -1394,8 +1334,7 @@ function ReleasesPage({
         releaseDetail={releaseDetail}
         loading={releaseLoading}
         repoSlug={activeRepoSlug}
-        isEditing={isEditingRelease}
-        onToggleEdit={handleToggleEditRelease}
+        releaseDetailLoadGeneration={releaseDetailLoadGeneration}
         onNavigateToRun={onNavigateToRun}
         onAfterRepoWrite={onAfterRepoWrite}
         onSaved={(updated) => {

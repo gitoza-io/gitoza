@@ -1,4 +1,5 @@
 import { useMarkdownEditor } from "../hooks/useMarkdownEditor";
+import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
 
@@ -27,6 +28,7 @@ function SimpleMarkdownEditor({
   growWithContent = false,
   fixedHeight = "min-h-[12rem] max-h-[40vh]",
   repoSlug = null,
+  entityKey = null,
 }) {
   const { toolbarProps, getLiveEditorProps } = useMarkdownEditor(value, onChange, {
     onBlur,
@@ -34,6 +36,7 @@ function SimpleMarkdownEditor({
     growWithContent,
     livePreview: true,
     repoSlug,
+    entityKey,
   });
 
   const rootClass = fillHeight
@@ -59,12 +62,18 @@ function SimpleMarkdownEditor({
 
   return (
     <div className={rootClass}>
-      <div className="sticky top-0 z-10 shrink-0 border-b border-slate-200 bg-white pb-1 dark:border-slate-700 dark:bg-slate-900">
-        <MarkdownToolbar {...toolbarProps} />
-      </div>
-      <div className={wrapperClass}>
-        <BodyMarkdownEditor {...liveEditorProps} />
-      </div>
+      <MarkdownEditorChrome
+        isViewMode={toolbarProps.isViewMode}
+        onToggleViewEdit={toolbarProps.onToggleViewEdit}
+        disabled={disabled}
+        stickyClassName="sticky top-0 z-10 shrink-0 border-b border-slate-200 bg-white px-1 pt-1 dark:border-slate-700 dark:bg-slate-900"
+        toolbar={<MarkdownToolbar {...toolbarProps} />}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <div className={wrapperClass}>
+          <BodyMarkdownEditor {...liveEditorProps} />
+        </div>
+      </MarkdownEditorChrome>
     </div>
   );
 }

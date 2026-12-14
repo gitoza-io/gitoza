@@ -124,7 +124,7 @@ import { isTauri } from "./utils/tauriEnv";
 import { dismissUpdateNotice } from "./utils/updateNotificationPrefs.js";
 import { isMacTauri } from "./utils/platform";
 import { isStorageSyncConfigured } from "./utils/isStorageSyncConfigured";
-import { shouldWarnOnAppClose } from "./utils/appCloseGuard";
+import { createCloseGuardLock, shouldWarnOnAppClose } from "./utils/appCloseGuard";
 import {
   DEFAULT_PROJECT_MODULES,
   DEFAULT_REPO_FEATURE_FLAGS,
@@ -230,6 +230,7 @@ function App() {
   const [agbError, setAgbError] = useState("");
   const [agbDisplayVersion, setAgbDisplayVersion] = useState(null);
   const allowCloseRef = useRef(false);
+  const closeGuardLock = useRef(createCloseGuardLock()).current;
 
   const closeApplication = useCallback(async () => {
     allowCloseRef.current = true;
@@ -399,7 +400,6 @@ function App() {
   // Obsidian-style explorer: right panel selection and mode (no modals)
   const [selectedCaseFilePath, setSelectedCaseFilePath] = useState(null);
   const [caseDetail, setCaseDetail] = useState(null);
-  const [isEditingCase, setIsEditingCase] = useState(false);
   const [showCreateFormInPanel, setShowCreateFormInPanel] = useState(false);
   /** Dedicated Archived view: when true, sidebar shows only archived cases in project/suite tree. */
   const [archivedViewOpen, setArchivedViewOpen] = useState(false);
@@ -479,9 +479,6 @@ function App() {
 
   const selectedCaseFilePathRef = useRef(selectedCaseFilePath);
   selectedCaseFilePathRef.current = selectedCaseFilePath;
-  const isEditingCaseRef = useRef(isEditingCase);
-  isEditingCaseRef.current = isEditingCase;
-
   /** Monotonic id for explorer case-detail fetch; only the latest fetch may apply setCaseDetail. */
   const caseDetailFetchIdRef = useRef(0);
   const caseDetailAbortRef = useRef(null);
@@ -639,33 +636,41 @@ function App() {
             await finishClose();
             return;
           }
+          if (!closeGuardLock.tryBegin()) return;
 
-          await flushAllAutoSavesBeforeSync();
+          try {
+            await flushAllAutoSavesBeforeSync();
 
-          let snap = closeGuardSnapshotRef.current;
-          const slug = activeRepoSlugRef.current;
-          if (slug) {
-            try {
-              const repoData = await getRepoStatus(slug, { sync: false });
-              if (repoData) {
-                setRepoStatus(repoData);
-                snap = {
-                  workplaceMode: repoData.workplace_mode ?? null,
-                  pushFailed: Boolean(repoData.push_failed_due_to_remote),
-                  workspaceKind: closeGuardSnapshotRef.current.workspaceKind,
-                };
-                closeGuardSnapshotRef.current = snap;
+            let snap = closeGuardSnapshotRef.current;
+            const slug = activeRepoSlugRef.current;
+            if (slug) {
+              try {
+                const repoData = await getRepoStatus(slug, { sync: false });
+                if (repoData) {
+                  setRepoStatus(repoData);
+                  snap = {
+                    workplaceMode: repoData.workplace_mode ?? null,
+                    pushFailed: Boolean(repoData.push_failed_due_to_remote),
+                    workspaceKind: closeGuardSnapshotRef.current.workspaceKind,
+                  };
+                  closeGuardSnapshotRef.current = snap;
+                }
+              } catch {
+                /* use pre-flush snapshot */
               }
-            } catch {
-              /* use pre-flush snapshot */
             }
-          }
 
-          if (shouldWarnOnAppClose(snap)) {
-            setShowCloseUnsyncedModal(true);
-            return;
+            if (shouldWarnOnAppClose(snap)) {
+              closeGuardLock.markModalOpen();
+              setShowCloseUnsyncedModal(true);
+              return;
+            }
+            await finishClose();
+          } catch (err) {
+            console.error("[close-guard] failed:", err);
+          } finally {
+            closeGuardLock.releaseIfNotModal();
           }
-          await finishClose();
         });
         if (!alive) {
           fn();
@@ -683,17 +688,20 @@ function App() {
   }, []);
 
   const handleCloseUnsyncedStay = useCallback(() => {
+    closeGuardLock.clearModal();
     setShowCloseUnsyncedModal(false);
-  }, []);
+  }, [closeGuardLock]);
 
   const handleCloseUnsyncedGoToConfirm = useCallback(() => {
+    closeGuardLock.clearModal();
     setShowCloseUnsyncedModal(false);
     const view = activeViewRef.current;
     if (view === "confirmChanges" || view === "resolveConflicts") return;
     void handleSyncClickRef.current?.();
-  }, []);
+  }, [closeGuardLock]);
 
   const handleCloseUnsyncedAnyway = useCallback(async () => {
+    closeGuardLock.clearModal();
     setShowCloseUnsyncedModal(false);
     allowCloseRef.current = true;
     if (isTauri()) {
@@ -705,7 +713,7 @@ function App() {
       return;
     }
     window.close();
-  }, []);
+  }, [closeGuardLock]);
 
   const reviewEnabled = featureFlags.enable_review_system !== false;
   const projectModules = featureFlags.modules ?? DEFAULT_PROJECT_MODULES;
@@ -1408,16 +1416,7 @@ function App() {
       await reloadCaseCatalogRef.current?.();
       invalidateAllCaseListWindowCaches();
 
-      if (selectedPath && slug && !isEditingCaseRef.current) {
-        try {
-          const freshDetail = await getCaseDetail(selectedPath, slug);
-          if (selectedCaseFilePathRef.current === selectedPath) {
-            setCaseDetail(freshDetail);
-          }
-        } catch (_) {
-          // keep existing case detail on error
-        }
-      }
+      // Case detail panel is always writable — skip remote re-hydrate while open (same as tickets).
     } catch (_) {
       // keep current data on error
     }
@@ -1709,7 +1708,6 @@ function App() {
     if (!pendingOpenCase?.file_path) return;
     const row = pendingOpenCase;
     setPendingOpenCase(null);
-    setIsEditingCase(false);
     setShowCreateFormInPanel(false);
     const archived = isArchivedCasePath(row.file_path);
     setArchivedViewOpen(archived);
@@ -1726,7 +1724,6 @@ function App() {
     setSelectedCaseFilePath(null);
     setCaseDetail(null);
     setCaseDetailLoading(false);
-    setIsEditingCase(false);
     setShowCreateFormInPanel(false);
   };
 
@@ -1734,43 +1731,6 @@ function App() {
   const handleSelectBrowseFolder = (path) => {
     setSelectedFolderPath(path || null);
     clearExplorerPanel();
-  };
-
-  /**
-   * Toggle case edit mode. Optimistic: when switching to read-only, merge current draft
-   * into caseDetail so the read-only view shows the latest content without waiting for API.
-   */
-  const handleToggleEditCase = (toEdit, draft) => {
-    if (toEdit === false && draft != null && selectedCaseFilePathRef.current != null) {
-      setCaseDetail((prev) => {
-        if (!prev || prev.file_path !== selectedCaseFilePathRef.current) return prev;
-        const tags = Array.isArray(draft.tags) ? draft.tags : (draft.tagsStr ?? "")
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean);
-        return {
-          ...prev,
-          title: draft.title ?? prev.title,
-          priority: draft.priority ?? prev.priority,
-          status: draft.status ?? prev.status,
-          requirement_ids:
-            draft.requirement_ids !== undefined
-              ? Array.isArray(draft.requirement_ids)
-                ? draft.requirement_ids
-                : []
-              : prev.requirement_ids,
-          assigned_to:
-            draft.assigned_to !== undefined
-              ? (draft.assigned_to || "").trim() || null
-              : prev.assigned_to,
-          automated:
-            draft.automated !== undefined ? Boolean(draft.automated) : prev.automated,
-          tags,
-          body: draft.body ?? prev.body,
-        };
-      });
-    }
-    setIsEditingCase(!!toEdit);
   };
 
   /**
@@ -1795,7 +1755,6 @@ function App() {
     setSelectedCaseFilePath(null);
     setCaseDetail(null);
     setCaseDetailLoading(false);
-    setIsEditingCase(false);
     setShowCreateFormInPanel(false);
 
     // Update workspace path immediately from the already-loaded repos list so Settings
@@ -2262,13 +2221,11 @@ function App() {
     if (selectedCaseFilePath && paths.includes(selectedCaseFilePath)) {
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     }
     if (selectedFolderPath && !findFolderNode(optimisticTree, selectedFolderPath)) {
       setSelectedFolderPath(null);
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     }
 
     const rollbackArchiveOptimistic = (failedPaths) => {
@@ -2373,11 +2330,9 @@ function App() {
       setSelectedFolderPath(null);
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     } else if (selectedCaseFilePath?.startsWith(casePrefix)) {
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     }
 
     try {
@@ -2459,11 +2414,9 @@ function App() {
       setSelectedFolderPath(null);
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     } else if (selectedCaseFilePath?.startsWith(casePrefix)) {
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     }
 
     try {
@@ -2528,11 +2481,9 @@ function App() {
       setSelectedFolderPath(null);
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     } else if (selectedCaseFilePath && paths.includes(selectedCaseFilePath)) {
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     }
 
     const rollbackRestoreOptimistic = (failedPaths) => {
@@ -2624,13 +2575,11 @@ function App() {
     if (selectedCaseFilePath && paths.includes(selectedCaseFilePath)) {
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     }
     if (selectedFolderPath && !findFolderNode(optimisticTree, selectedFolderPath)) {
       setSelectedFolderPath(null);
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     }
 
     const rollbackDeleteOptimistic = (failedPaths) => {
@@ -2715,7 +2664,6 @@ function App() {
       setSelectedFolderPath(null);
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
     }
     invalidateCaseListWindow();
 
@@ -2761,7 +2709,6 @@ function App() {
       if (selectedCaseFilePath?.startsWith(prefix)) {
         setSelectedCaseFilePath(null);
         setCaseDetail(null);
-        setIsEditingCase(false);
       }
       if (selectedFolderPath === dir || (selectedFolderPath && selectedFolderPath.startsWith(prefix))) {
         setSelectedFolderPath(null);
@@ -2930,7 +2877,6 @@ function App() {
       resetTree();
       setSelectedCaseFilePath(null);
       setCaseDetail(null);
-      setIsEditingCase(false);
       setShowCreateFormInPanel(false);
       setArchivedViewOpen(false);
       setCaseFilters({});
@@ -3104,14 +3050,12 @@ function App() {
                   setSelectedFolderPath(null);
                   setSelectedCaseFilePath(null);
                   setCaseDetail(null);
-                  setIsEditingCase(false);
                   setArchivedViewOpen(true);
                 }}
                 onCloseArchivedView={() => {
                   setSelectedFolderPath(null);
                   setSelectedCaseFilePath(null);
                   setCaseDetail(null);
-                  setIsEditingCase(false);
                   setArchivedViewOpen(false);
                 }}
                 dashboardSummary={dashboardSummary}
@@ -3120,11 +3064,9 @@ function App() {
                 onSelectBrowseFolder={handleSelectBrowseFolder}
                 caseDetail={caseDetail}
                 caseDetailLoading={caseDetailLoading}
-                isEditingCase={isEditingCase}
                 onSelectCase={handleSelectCaseFromTree}
                 onMoveCasesToFolder={handleMoveCasesToFolder}
                 onClearSelection={clearExplorerPanel}
-                onToggleEdit={handleToggleEditCase}
                 onSaveCase={handleAutoSaveCase}
                 onPostCaseComment={handlePostCaseComment}
                 onDeleteCaseComment={handleDeleteCaseComment}

@@ -3,6 +3,7 @@ import InlineRenameConflictAlert from "./InlineRenameConflictAlert";
 import InlineRenameInput from "./InlineRenameInput";
 import {
   TreeRowGuides,
+  TREE_PADDING_PER_LEVEL,
   TREE_ROW_CONTENT_GAP,
   treeRowSelectedFullWidthClass,
   treeRowHoverFullWidthClass,
@@ -37,8 +38,11 @@ function CaseTreeCaseRow({
   rowIcon = null,
   /** When false, hide the secondary id line under the title. */
   showCaseId = true,
+  treePaddingPerLevel = TREE_PADDING_PER_LEVEL,
+  treeContentGap = TREE_ROW_CONTENT_GAP,
+  compactLeafRows = false,
 }) {
-  const contentGap = TREE_ROW_CONTENT_GAP;
+  const contentGap = treeContentGap;
   const titleShort =
     c.title && c.title.length > 48 ? `${c.title.slice(0, 48)}…` : (c.title ?? "");
   const ticketType = c.type ?? c.ticket_type ?? null;
@@ -78,7 +82,7 @@ function CaseTreeCaseRow({
               : undefined
           }
         >
-          <TreeRowGuides level={level + 1} />
+          <TreeRowGuides level={level + 1} paddingPerLevel={treePaddingPerLevel} />
           <div
             className="flex min-w-0 flex-1 items-center gap-1"
             style={{ paddingLeft: `${contentGap}px` }}
@@ -115,6 +119,7 @@ function CaseTreeCaseRow({
                 <SidebarRow
                   selected={isSelected}
                   selectionOnParent
+                  expandIcon={compactLeafRows ? "none" : undefined}
                   icon={icon}
                   label={
                     <CaseRowLabel title={c.title} caseId={c.case_id} showCaseId={showCaseId} />

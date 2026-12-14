@@ -1,17 +1,18 @@
 import { forwardRef } from "react";
 import LiveMarkdownEditor from "./LiveMarkdownEditor";
 import VisualMarkdownEditor from "./VisualMarkdownEditor";
+import { renderMarkdown } from "./TestCaseDetailModal";
 import {
   MARKDOWN_EDITOR_MODES,
   normalizeMarkdownEditorMode,
 } from "../utils/markdownSmartPaste";
 
 /**
- * Body editor switcher: Normal = TipTap visual; Markdown = raw LiveMarkdownEditor.
+ * Body switcher: View = cheap renderMarkdown; Normal = TipTap; Markdown = LiveMarkdownEditor.
  */
 const BodyMarkdownEditor = forwardRef(function BodyMarkdownEditor(
   {
-    editorMode = MARKDOWN_EDITOR_MODES.normal,
+    editorMode = MARKDOWN_EDITOR_MODES.view,
     value = "",
     onChange,
     repoSlug = null,
@@ -24,10 +25,38 @@ const BodyMarkdownEditor = forwardRef(function BodyMarkdownEditor(
     onInTableChange,
     measureRef,
     "aria-label": ariaLabel,
+    onOpenTicket = null,
+    onOpenWikiPage = null,
   },
   ref,
 ) {
   const mode = normalizeMarkdownEditorMode(editorMode);
+
+  if (mode === MARKDOWN_EDITOR_MODES.view) {
+    const body = (value || "").trim();
+    return (
+      <div
+        ref={ref}
+        className={className}
+        aria-label={ariaLabel || "Body (view)"}
+      >
+        {body ? (
+          <article className="prose-rex">
+            {renderMarkdown(value, {
+              repoSlug,
+              enableWikiLinks: true,
+              onWikiLinkClick: onOpenTicket,
+              onWikiPageLinkClick: onOpenWikiPage,
+            })}
+          </article>
+        ) : (
+          <p className="py-4 text-center text-sm text-slate-400 dark:text-slate-500">
+            {placeholder || "No body content."}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   if (mode === MARKDOWN_EDITOR_MODES.markdown) {
     return (

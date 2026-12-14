@@ -80,6 +80,16 @@ describe("TicketParentInput", () => {
     expect(input.value).toBe("");
   });
 
+  it("selects the current parent on focus so Delete can replace it", async () => {
+    renderInput({ value: "PARENT-1", onChange: vi.fn(), repoSlug: "demo" });
+    const input = container.querySelector("input");
+    act(() => {
+      input.focus();
+    });
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe("PARENT-1".length);
+  });
+
   it("keeps an already-saved unresolved id on blur without editing", async () => {
     const onChange = vi.fn();
     renderInput({ value: "DEAD-1", onChange, repoSlug: "demo" });
@@ -119,13 +129,11 @@ describe("TicketParentInput", () => {
       input.focus();
     });
     setInputValue(input, "");
-    expect(onChange).toHaveBeenCalledWith("");
-    onChange.mockClear();
+    expect(onChange).not.toHaveBeenCalled();
     act(() => {
       input.blur();
     });
-    // Sync path may call clear again; must not require the 150ms timer.
-    expect(onChange.mock.calls.every((c) => c[0] === "")).toBe(true);
+    expect(onChange).toHaveBeenCalledWith("");
   });
 
   it("does not persist unmatched draft on Enter", async () => {
@@ -170,5 +178,48 @@ describe("TicketParentInput", () => {
     });
     expect(onPick).toHaveBeenCalledWith("DEMO-1");
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps the field after clearing so a new parent can be searched", () => {
+    const onChange = vi.fn();
+    const onBlur = vi.fn();
+    renderInput({ value: "PARENT-1", onChange, onBlur, repoSlug: "demo" });
+    const input = container.querySelector("input");
+    act(() => {
+      input.focus();
+    });
+    setInputValue(input, "");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onBlur).not.toHaveBeenCalled();
+    expect(container.querySelector("input")).toBeTruthy();
+    expect(input.value).toBe("");
+  });
+
+  it("calls onBlur after picking a suggestion so the popover can close", async () => {
+    const onChange = vi.fn();
+    const onBlur = vi.fn();
+    searchTicketsForLink.mockResolvedValue([
+      { ticket_id: "DEMO-1", title: "Login", file_path: "tickets/DEMO-1.md" },
+    ]);
+    renderInput({ value: "", onChange, onBlur, repoSlug: "demo" });
+    const input = container.querySelector("input");
+    act(() => {
+      input.focus();
+    });
+    setInputValue(input, "DEMO");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+    });
+    const optionBtn = document.querySelector('[role="listbox"] button');
+    expect(optionBtn).toBeTruthy();
+    act(() => {
+      optionBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith("DEMO-1");
+    await act(async () => {
+      await new Promise((r) => requestAnimationFrame(r));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(onBlur).toHaveBeenCalled();
   });
 });

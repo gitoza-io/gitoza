@@ -1,13 +1,5 @@
 import { useRef, useState } from "react";
-import {
-  Ban,
-  Check,
-  CheckCircle2,
-  FlaskConical,
-  Inbox,
-  OctagonAlert,
-  Timer,
-} from "lucide-react";
+import { Check, Inbox, UserRound } from "lucide-react";
 import ToolbarPopover from "./ToolbarPopover";
 import {
   SORT_DROPDOWN_CONTAINER_CLASS,
@@ -15,32 +7,13 @@ import {
 } from "./SortDropdown";
 import { formatAssigneeShort } from "../utils/formatAssigneeShort";
 import { formatTicketStatusLabel, TICKET_STATUS_OPTIONS } from "../utils/ticketStatus";
-import { RELEASE_STATUS_QUICK_FILTERS } from "../utils/ticketStatusQuickFilter";
-
-const STATUS_ICONS = {
-  Inbox,
-  Timer,
-  FlaskConical,
-  OctagonAlert,
-  CheckCircle2,
-  Ban,
-};
-
-const STATUS_VISUAL = Object.fromEntries(
-  RELEASE_STATUS_QUICK_FILTERS.map((f) => [f.value, f]),
-);
-STATUS_VISUAL.cancelled = {
-  value: "cancelled",
-  label: "Cancelled",
-  icon: "Ban",
-  iconClass: "text-slate-500 dark:text-slate-400",
-};
+import { STATUS_ICONS, STATUS_VISUAL } from "../utils/ticketStatusVisual";
 
 const CHECK_SLOT_CLASS = "w-5 shrink-0 flex items-center justify-center";
 
 /** Fixed assignee chip (display only); taller to match two-line rows, text centered. */
 const ASSIGNEE_CHIP_CLASS =
-  "inline-flex h-6 w-[5.25rem] shrink-0 items-center justify-center truncate rounded-ui border px-1.5 text-xs font-medium leading-none";
+  "inline-flex h-6 w-[4.25rem] shrink-0 items-center justify-center truncate rounded-ui border px-1 text-xs font-medium leading-none";
 
 const STATUS_BTN_CLASS =
   "inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-ui border transition duration-150 ease-out hover:scale-105 disabled:pointer-events-none disabled:opacity-50";
@@ -71,8 +44,8 @@ function TicketListRowMeta({
   const Icon = STATUS_ICONS[visual.icon] || Inbox;
   const statusLabel = formatTicketStatusLabel(statusKey) || "Open";
   const assignee = String(assignedTo ?? "").trim();
-  const assigneeShort = formatAssigneeShort(assignee);
   const isUnassigned = !assignee;
+  const assigneeShort = isUnassigned ? "" : formatAssigneeShort(assignee);
   const canChange = typeof onStatusChange === "function" && !disabled && !busy;
 
   const handleSelect = async (next) => {
@@ -91,16 +64,23 @@ function TicketListRowMeta({
 
   return (
     <div className="flex shrink-0 items-center gap-1.5">
-      {/* Assignee is display-only — clicks bubble so the ticket row selects. */}
-      <span
-        className={`${ASSIGNEE_CHIP_CLASS} ${
-          isUnassigned
-            ? "border-slate-200/90 bg-slate-50 text-slate-500 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-400"
-            : "border-slate-200/90 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
-        }`}
-      >
-        {assigneeShort}
-      </span>
+      {/* Assignee is display-only — clicks bubble so the ticket row selects.
+          Unassigned: muted chip (same width) so status icons stay aligned. */}
+      {isUnassigned ? (
+        <span
+          className={`${ASSIGNEE_CHIP_CLASS} border-dashed border-slate-200/80 bg-transparent text-slate-400 dark:border-slate-600/80 dark:text-slate-500`}
+          title="Unassigned"
+          aria-label="Unassigned"
+        >
+          <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden strokeWidth={2} />
+        </span>
+      ) : (
+        <span
+          className={`${ASSIGNEE_CHIP_CLASS} border-slate-200/90 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100`}
+        >
+          {assigneeShort}
+        </span>
+      )}
       <div
         className="relative shrink-0"
         ref={triggerRef}

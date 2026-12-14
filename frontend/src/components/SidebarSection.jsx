@@ -104,33 +104,41 @@ const sidebarCaseIconClass = "h-4 w-4 shrink-0 text-muted";
 const TREE_PADDING_BASE = 0;
 /** Per-level indent (px) for nested tree rows. */
 const TREE_PADDING_PER_LEVEL = 14;
+/** Tighter per-level indent for Tickets / Wiki / Releases. */
+const COMPACT_TREE_PADDING_PER_LEVEL = 10;
 
 /**
  * Total left padding/width for tree row at given level. Use for indent or width of guide column.
  * @param {number} level - 0 = root, 1 = first nested, etc.
+ * @param {number} [paddingPerLevel=TREE_PADDING_PER_LEVEL]
  * @returns {number} width in px
  */
-function getTreePaddingLeft(level) {
-  return TREE_PADDING_BASE + level * TREE_PADDING_PER_LEVEL;
+function getTreePaddingLeft(level, paddingPerLevel = TREE_PADDING_PER_LEVEL) {
+  return TREE_PADDING_BASE + level * paddingPerLevel;
 }
 
 /** Gap between vertical guide and row content (px). */
 const TREE_ROW_CONTENT_GAP = 6;
+/** Tighter guide→content gap for Tickets / Wiki / Releases. */
+const COMPACT_TREE_ROW_CONTENT_GAP = 4;
 
 /**
  * VS Code–style vertical guide lines for tree rows. Renders N vertical lines for level > 0.
  * Only visible when mouse is over the tree area (useTreeAreaHover). z-10 so lines stay on top of row highlight; pointer-events-none so they don’t block clicks.
  * Wrap row content in a flex container: <div class="flex"><TreeRowGuides level={n} /><div class="flex-1 min-w-0 pl-2">{content}</div></div>
+ *
+ * @param {{ level: number, paddingPerLevel?: number }} props
  */
-function TreeRowGuides({ level }) {
+function TreeRowGuides({ level, paddingPerLevel = TREE_PADDING_PER_LEVEL }) {
   const hovered = useTreeAreaHover();
+  const perLevel = paddingPerLevel ?? TREE_PADDING_PER_LEVEL;
   if (level <= 0) {
-    return <div className="shrink-0" style={{ width: getTreePaddingLeft(0) }} />;
+    return <div className="shrink-0" style={{ width: getTreePaddingLeft(0, perLevel) }} />;
   }
   return (
     <div
       className={`relative z-10 shrink-0 self-stretch transition-opacity ${hovered ? "opacity-100" : "opacity-0"}`}
-      style={{ width: getTreePaddingLeft(level) }}
+      style={{ width: getTreePaddingLeft(level, perLevel) }}
       aria-hidden
     >
       {Array.from({ length: level }, (_, i) => (
@@ -138,7 +146,7 @@ function TreeRowGuides({ level }) {
           key={i}
           className="pointer-events-none absolute top-0 bottom-0 w-px bg-border"
           style={{
-            left: `${TREE_PADDING_BASE + (i + 0.5) * TREE_PADDING_PER_LEVEL - 0.5}px`,
+            left: `${TREE_PADDING_BASE + (i + 0.5) * perLevel - 0.5}px`,
           }}
         />
       ))}
@@ -182,7 +190,9 @@ export {
   sidebarCaseIconClass,
   TREE_PADDING_BASE,
   TREE_PADDING_PER_LEVEL,
+  COMPACT_TREE_PADDING_PER_LEVEL,
   TREE_ROW_CONTENT_GAP,
+  COMPACT_TREE_ROW_CONTENT_GAP,
   getTreePaddingLeft,
   TreeRowGuides,
   treeRowSelectedFullWidthClass,

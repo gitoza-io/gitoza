@@ -33,6 +33,7 @@ function attachCasesToNode(node, rows) {
       tags: r.tags || [],
       type: r.type ?? r.ticket_type ?? null,
       ticket_type: r.ticket_type ?? r.type ?? null,
+      assigned_to: r.assigned_to ?? null,
     })),
   };
 }

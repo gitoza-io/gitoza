@@ -44,7 +44,7 @@ export default function TicketIdChip({
           <button
             type="button"
             onClick={() => onOpenTicket(row)}
-            className="font-mono text-xs text-indigo-600 underline decoration-indigo-400/60 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+            className="max-w-[14rem] truncate font-mono text-xs text-indigo-600 underline decoration-indigo-400/60 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
           >
             {id}
           </button>
@@ -54,7 +54,7 @@ export default function TicketIdChip({
   } else {
     const span = (
       <span
-        className={`font-mono text-xs ${
+        className={`max-w-[14rem] truncate font-mono text-xs ${
           loading ? "text-slate-400" : "text-amber-700 dark:text-amber-400"
         }`}
       >

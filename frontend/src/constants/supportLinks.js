@@ -3,6 +3,7 @@ export const GITHUB_REPO = "gitoza-io/gitoza";
 
 export const SUPPORT_URLS = {
   documentation: "https://gitoza.com/help",
+  testResultsCi: "https://gitoza.com/help/test-results-ci",
   changelog: "https://gitoza.com/changelog",
   discord: "https://discord.gg/agFJEvRQng",
   discussions: `https://github.com/${GITHUB_REPO}/discussions`,

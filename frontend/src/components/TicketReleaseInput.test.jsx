@@ -56,7 +56,21 @@ beforeEach(() => {
 });
 
 describe("TicketReleaseInput clear before navigate/view", () => {
-  it("pushes empty to parent while typing so autosave can start before blur", () => {
+  it("selects the current release on focus so Delete can replace it", async () => {
+    renderInput({
+      value: "demo/1.0.0",
+      onChange: vi.fn(),
+      repoSlug: "demo",
+    });
+    const input = container.querySelector("input");
+    act(() => {
+      input.focus();
+    });
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe("demo/1.0.0".length);
+  });
+
+  it("does not persist empty while typing so the search field can stay open", () => {
     const onChange = vi.fn();
     renderInput({
       value: "demo/1.0.0",
@@ -68,7 +82,8 @@ describe("TicketReleaseInput clear before navigate/view", () => {
       input.focus();
     });
     setInputValue(input, "");
-    expect(onChange).toHaveBeenCalledWith("");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe("");
   });
 
   it("commits clear synchronously on blur and calls onBlur (no 150ms wait)", () => {
@@ -85,10 +100,11 @@ describe("TicketReleaseInput clear before navigate/view", () => {
       input.focus();
     });
     setInputValue(input, "");
-    onChange.mockClear();
+    expect(onChange).not.toHaveBeenCalled();
     act(() => {
       input.blur();
     });
+    expect(onChange).toHaveBeenCalledWith("");
     expect(onBlur).toHaveBeenCalledTimes(1);
   });
 
@@ -104,12 +120,39 @@ describe("TicketReleaseInput clear before navigate/view", () => {
       input.focus();
     });
     setInputValue(input, "");
-    onChange.mockClear();
+    expect(onChange).not.toHaveBeenCalled();
     // value prop still "demo/1.0.0" (parent has not re-rendered); draft is "".
     act(() => {
       root.unmount();
       root = null;
     });
     expect(onChange).toHaveBeenCalledWith("");
+  });
+
+  it("calls onBlur after picking a suggestion so the popover can close", async () => {
+    const onChange = vi.fn();
+    const onBlur = vi.fn();
+    searchReleasesForLink.mockResolvedValue([
+      { release_id: "demo/1.0.0", file_path: "releases/demo/1.0.0.md" },
+    ]);
+    renderInput({ value: "", onChange, onBlur, repoSlug: "demo" });
+    const input = container.querySelector("input");
+    act(() => {
+      input.focus();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+    });
+    const optionBtn = document.querySelector('[role="listbox"] button');
+    expect(optionBtn).toBeTruthy();
+    act(() => {
+      optionBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith("demo/1.0.0");
+    await act(async () => {
+      await new Promise((r) => requestAnimationFrame(r));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(onBlur).toHaveBeenCalled();
   });
 });

@@ -8,7 +8,7 @@ const TEST_RESULTS_SUBFOLDER = "test_results";
  */
 export function buildAutomationRepoRelativeUploadPrefix(repoSlug) {
   const slug = (repoSlug ?? "").trim();
-  const rel = `${TEST_RESULTS_SUBFOLDER}/{pipeline}/{date}/{build_id}`;
+  const rel = `${TEST_RESULTS_SUBFOLDER}/{pipeline}/{build_id}`;
   return slug ? `${slug}/${rel}` : rel;
 }
 
@@ -18,7 +18,7 @@ export function buildAutomationRepoRelativeUploadPrefix(repoSlug) {
  *
  * @param {string | null | undefined} repoSlug
  * @param {string | null | undefined} s3Prefix
- * @returns {string} e.g. `team-assets/my-repo/test_results/{pipeline}/{date}/{build_id}`
+ * @returns {string} e.g. `team-assets/my-repo/test_results/{pipeline}/{build_id}`
  */
 export function buildAutomationUploadPrefix(repoSlug, s3Prefix) {
   const combined = buildAutomationRepoRelativeUploadPrefix(repoSlug);
@@ -99,10 +99,8 @@ export function buildS3CiUploadSnippet({ repoSlug, uploadPrefix, bucket }) {
           REPO_SLUG: ${repoSlug}
           PIPELINE: pr-checks
           BUILD_ID: \${{ github.run_id }}
-          DATE: \${{ github.run_started_at }}
         run: |
-          DATE_DAY=$(date -u -d "$DATE" +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)
-          PREFIX="${uploadPrefix.replace(/\{pipeline\}/g, "${PIPELINE}").replace(/\{date\}/g, "${DATE_DAY}").replace(/\{build_id\}/g, "${BUILD_ID}")}"
+          PREFIX="${uploadPrefix.replace(/\{pipeline\}/g, "${PIPELINE}").replace(/\{build_id\}/g, "${BUILD_ID}")}"
           echo "{\\"branch\\":\\"\${{ github.ref_name }}\\",\\"commit_sha\\":\\"\${{ github.sha }}\\",\\"ci_url\\":\\"\${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}\\"}" > meta.json
           aws s3 cp reports/junit.xml "s3://\${BUCKET}/\${PREFIX}/junit.xml"
           aws s3 cp meta.json "s3://\${BUCKET}/\${PREFIX}/meta.json"`;
@@ -123,10 +121,8 @@ export function buildCloudDriveCiUploadSnippet({ repoSlug, uploadPrefix }) {
           REPO_SLUG: ${repoSlug}
           PIPELINE: pr-checks
           BUILD_ID: \${{ github.run_id }}
-          DATE: \${{ github.run_started_at }}
         run: |
-          DATE_DAY=$(date -u -d "$DATE" +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)
-          REMOTE_PATH="${uploadPrefix.replace(/\{pipeline\}/g, "${PIPELINE}").replace(/\{date\}/g, "${DATE_DAY}").replace(/\{build_id\}/g, "${BUILD_ID}")}"
+          REMOTE_PATH="${uploadPrefix.replace(/\{pipeline\}/g, "${PIPELINE}").replace(/\{build_id\}/g, "${BUILD_ID}")}"
           echo "{\\"branch\\":\\"\${{ github.ref_name }}\\",\\"commit_sha\\":\\"\${{ github.sha }}\\",\\"ci_url\\":\\"\${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}\\"}" > meta.json
           rclone copy reports/junit.xml "\${RCLONE_REMOTE}:\${REMOTE_PATH}/junit.xml"
           rclone copy meta.json "\${RCLONE_REMOTE}:\${REMOTE_PATH}/meta.json"`;

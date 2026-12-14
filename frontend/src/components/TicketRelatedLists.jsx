@@ -236,7 +236,7 @@ export function LinkedCases({ ticketId, repoSlug, onNavigateToCase = null, edita
   if (!editable && cases.length === 0) return null;
 
   return (
-    <section className="mt-6 border-t border-slate-200 pt-4 dark:border-slate-700">
+    <section className="mt-5 border-t border-slate-200 pt-3 dark:border-slate-700">
       <div className="flex items-center gap-2">
         <h3 className="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           Tested by
@@ -320,9 +320,9 @@ export function LinkedCases({ ticketId, repoSlug, onNavigateToCase = null, edita
         : null}
       {error ? <p className="mt-1 text-[11px] text-red-600 dark:text-red-400">{error}</p> : null}
       {loading ? (
-        <p className="mt-2 text-sm text-slate-500">Loading…</p>
+        <p className="mt-1.5 text-xs text-slate-400">Loading…</p>
       ) : cases.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No linked test cases.</p>
+        <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">None</p>
       ) : (
         <ul className="mt-2 space-y-1">
           {cases.map((c) => (
@@ -532,7 +532,7 @@ export function LinkedRuns({ ticketId, repoSlug, onNavigateToRun = null, editabl
   if (!editable && runs.length === 0) return null;
 
   return (
-    <section className="mt-6 border-t border-slate-200 pt-4 dark:border-slate-700">
+    <section className="mt-5 border-t border-slate-200 pt-3 dark:border-slate-700">
       <div className="flex items-center gap-2">
         <h3 className="shrink-0 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           Covered by runs
@@ -613,9 +613,9 @@ export function LinkedRuns({ ticketId, repoSlug, onNavigateToRun = null, editabl
         : null}
       {error ? <p className="mt-1 text-[11px] text-red-600 dark:text-red-400">{error}</p> : null}
       {loading ? (
-        <p className="mt-2 text-sm text-slate-500">Loading…</p>
+        <p className="mt-1.5 text-xs text-slate-400">Loading…</p>
       ) : runs.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No linked test runs.</p>
+        <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">None</p>
       ) : (
         <ul className="mt-2 space-y-1">
           {runs.map((r) => (

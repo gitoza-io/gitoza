@@ -89,11 +89,13 @@ function AutomationCiUploadTutorialPanel({
               ? "Upload to this path inside your cloud drive sync root (replace "
               : "Upload to this object key in your bucket (replace "}
             <code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">{"{pipeline}"}</code>
-            ,{" "}
-            <code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">{"{date}"}</code>
-            , and{" "}
+            {" "}
+            and{" "}
             <code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">{"{build_id}"}</code>
-            ):
+            ; a single run folder like{" "}
+            <code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">run-987</code>
+            {" "}
+            also works):
           </p>
           <CodeBlock>{uploadPath}</CodeBlock>
           {isCloudDrive && localSyncPath && localSyncPath !== uploadPath ? (

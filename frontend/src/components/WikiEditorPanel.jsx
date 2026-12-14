@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ClipboardCopy, Eye, Pencil } from "lucide-react";
+import { Check, ClipboardCopy } from "lucide-react";
 import DetailPanel from "./DetailPanel";
+import DetailPlainTitle from "./DetailPlainTitle";
 import DetailPanelEmpty from "./DetailPanelEmpty";
+import MetadataMoreFields from "./MetadataMoreFields";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
+import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import StickyThenScroll from "./StickyThenScroll";
 import EntityLinkPicker from "./EntityLinkPicker";
 import Tooltip from "./Tooltip";
 import UpdatedByLine from "./UpdatedByLine";
-import WikiDetailView from "./WikiDetailView";
 import { WikiPageIcon } from "./TestEntityIcons";
+import WikiDetailView from "./WikiDetailView";
 import { useDebouncedAutoSave } from "../hooks/useDebouncedAutoSave";
 import { useMarkdownEditor } from "../hooks/useMarkdownEditor";
 import { DEBOUNCE_MS } from "../constants/autoSave";
@@ -22,15 +25,14 @@ import { registerAutoSaveFlush } from "../utils/autoSaveFlushRegistry";
 import { formatWikiPageLink, formatWikiTicketLink } from "../utils/ticketLinks";
 import { wikiFolderFromPath, wikiPageIdFromPath } from "../constants/wikiPaths";
 import {
-  METADATA_EDIT_INPUT_CLS,
-  METADATA_EDIT_INPUT_DEFAULT_CLS,
-  MetadataFieldEdit,
+  METADATA_VALUE_CLS,
+  METADATA_VALUE_DEFAULT_CLS,
+  MetadataEnumChip,
+  MetadataInlineEditChip,
 } from "./MetadataField";
 import TagsInput from "./TagsInput";
-import { WIKI_STATUS_OPTIONS } from "../utils/wikiStatus";
-
-const inlineCls =
-  "bg-transparent border-0 border-b border-transparent outline-none transition-colors focus:border-indigo-400 dark:focus:border-indigo-500";
+import { getTagColorClass } from "../utils/tagColor";
+import { WIKI_STATUS_OPTIONS, formatWikiStatusLabel, wikiStatusValueClassName } from "../utils/wikiStatus";
 
 const normalizeWikiDraft = (d) => ({
   title: (d.title || "").trim(),
@@ -47,8 +49,6 @@ function WikiEditorPanel({
   selectedPageFilePath = null,
   pageDetailLoading = false,
   pageDetailLoadGeneration = 0,
-  isEditing = false,
-  onToggleEdit,
   readOnly = false,
   onSave,
   onStartCreate,
@@ -68,6 +68,8 @@ function WikiEditorPanel({
   const [measuredBodyHeight, setMeasuredBodyHeight] = useState(null);
   const [copiedPageId, setCopiedPageId] = useState(false);
   const [entityLinkPickerOpen, setEntityLinkPickerOpen] = useState(false);
+  const [forceShow, setForceShow] = useState(() => new Set());
+  const [editingField, setEditingField] = useState(null);
   const prevInitKeyRef = useRef(null);
   const bodyMeasureRef = useRef(null);
   const titleInputRef = useRef(null);
@@ -108,11 +110,22 @@ function WikiEditorPanel({
     setStatus(pageDetail.status ?? "draft");
     setError("");
     setCopiedPageId(false);
+    setForceShow(new Set());
+    setEditingField(null);
     setFormSyncedPath(selectedPageFilePath);
   }, [pageDetail, selectedPageFilePath, pageDetailLoadGeneration]);
 
+  const revealField = useCallback((id) => {
+    setForceShow((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    setEditingField(id);
+  }, []);
+
   useEffect(() => {
-    if (!isEditing || !bodyMeasureRef.current) return;
+    if (!pageDetailReady || readOnly || !bodyMeasureRef.current) return;
     let cancelled = false;
     const id = requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -125,7 +138,7 @@ function WikiEditorPanel({
       cancelled = true;
       cancelAnimationFrame(id);
     };
-  }, [isEditing, body]);
+  }, [pageDetailReady, readOnly, body]);
 
   const onCopyPageId = useCallback(async () => {
     const id = (pageId || "").trim();
@@ -193,7 +206,7 @@ function WikiEditorPanel({
   );
 
   const { flush, saving } = useDebouncedAutoSave({
-    enabled: isEditing && !!selectedPageFilePath && pageDetailReady,
+    enabled: !readOnly && !!selectedPageFilePath && pageDetailReady,
     key: selectedPageFilePath,
     draft,
     persisted: persistedSnapshot,
@@ -208,23 +221,24 @@ function WikiEditorPanel({
   // Immediate tag persistence: when tags change, flush now (debounce is still safe
   // because useDebouncedAutoSave compares draft vs persisted).
   useEffect(() => {
-    if (!isEditing || readOnly) return;
+    if (!pageDetailReady || readOnly) return;
     void flush();
-  }, [tagsStr, isEditing, readOnly, flush]);
+  }, [tagsStr, pageDetailReady, readOnly, flush]);
 
   useEffect(() => {
-    if (!isEditing || readOnly) return;
+    if (!pageDetailReady || readOnly) return;
     void flush();
-  }, [status, isEditing, readOnly, flush]);
+  }, [status, pageDetailReady, readOnly, flush]);
 
   const { getLiveEditorProps, toolbarProps, insertAtCursor, liveEditorRef } =
     useMarkdownEditor(body, setBody, {
       onBlur: flush,
-      disabled: false,
+      disabled: readOnly,
       growWithContent: true,
       initialHeight: measuredBodyHeight ?? undefined,
       livePreview: true,
       repoSlug,
+      entityKey: selectedPageFilePath || pageId || null,
     });
 
   const processImageFile = useCallback(
@@ -387,7 +401,7 @@ function WikiEditorPanel({
     </Tooltip>
   );
 
-  if (!isEditing && pageDetail) {
+  if (readOnly && pageDetail) {
     return (
       <DetailPanel
         title={<span className="text-sm text-slate-600 dark:text-slate-300">{folderTitle}</span>}
@@ -396,25 +410,10 @@ function WikiEditorPanel({
         <WikiDetailView
           page={{ ...pageDetail, body: body ?? pageDetail.body }}
           repoSlug={repoSlug}
+          resetKey={selectedPageFilePath}
           onOpenTicket={onOpenTicket}
           onOpenWikiPage={onOpenWikiPage}
-          pageIdRowExtra={
-            <>
-              {copyPageIdButton}
-              {!readOnly ? (
-                <Tooltip label="Edit" placement="bottom-end">
-                  <button
-                    type="button"
-                    onClick={() => onToggleEdit?.(true)}
-                    className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
-                    aria-label="Edit"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                </Tooltip>
-              ) : null}
-            </>
-          }
+          pageIdRowExtra={copyPageIdButton}
         />
       </DetailPanel>
     );
@@ -426,51 +425,36 @@ function WikiEditorPanel({
     className:
       "min-h-[7.5rem] w-full overflow-y-hidden resize-none border-0 bg-transparent text-sm leading-relaxed text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-200 dark:placeholder:text-slate-500",
     measureRef: bodyMeasureRef,
+    onOpenTicket,
+    onOpenWikiPage,
   });
 
+  const hasTags = displayTags.length > 0;
+  const showTags = hasTags || forceShow.has("tags");
+  const moreFieldItems =
+    !hasTags && !forceShow.has("tags") ? [{ id: "tags", label: "Tags" }] : [];
+
   const wikiHeader = (
-    <header className="relative z-20 border-b border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-700 dark:bg-slate-900">
+    <header className="relative z-20 border-b border-slate-200 px-3 py-3 dark:border-slate-700">
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={titleInputRef}
-          type="text"
+        <DetailPlainTitle
+          inputRef={titleInputRef}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           placeholder="Untitled page"
-          className={`${inlineCls} min-w-0 flex-1 rounded border border-indigo-200 bg-white text-lg font-bold leading-snug text-slate-900 outline-none ring-indigo-400 placeholder:text-slate-300 focus:border-indigo-400 focus:ring-2 dark:border-indigo-500/40 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-600`}
+          aria-label="Wiki page title"
         />
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <div className="flex items-center gap-0.5">
-          <span className="font-mono text-sm font-normal tracking-wide text-slate-800 dark:text-slate-100">
-            {pageId || "—"}
+          <span className="font-mono text-xs font-normal tracking-wide text-slate-500 dark:text-slate-400">
+            {pageId || ""}
           </span>
           {copyPageIdButton}
         </div>
-        <Tooltip label="Editing mode" placement="bottom">
-          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-100">
-            <Pencil className="h-3 w-3" />
-            Editing{saving ? "…" : ""}
-          </span>
-        </Tooltip>
-        <Tooltip label="View" placement="bottom-end">
-          <button
-            type="button"
-            onClick={async () => {
-              await flush();
-              onToggleEdit?.(false, {
-                title,
-                body,
-                tags: displayTags,
-                status,
-              });
-            }}
-            className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
-            aria-label="View"
-          >
-            <Eye className="h-4 w-4" />
-          </button>
-        </Tooltip>
+        {saving ? (
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Saving…</span>
+        ) : null}
       </div>
       {error ? (
         <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>
@@ -478,30 +462,54 @@ function WikiEditorPanel({
     </header>
   );
 
+  const statusKey = String(status ?? "draft").trim().toLowerCase();
+
   const wikiMetadataStrip = (
-    <div className="flex flex-wrap items-stretch gap-2">
-      <MetadataFieldEdit label="Status">
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
+    <div className="flex flex-wrap items-stretch gap-x-1 gap-y-1">
+      <MetadataEnumChip
+        label="Status"
+        value={status}
+        options={WIKI_STATUS_OPTIONS}
+        onChange={setStatus}
+        formatDisplay={(v) => formatWikiStatusLabel(v)}
+        valueClassName={wikiStatusValueClassName(statusKey)}
+        disabled={readOnly}
+      />
+      {showTags ? (
+        <MetadataInlineEditChip
+          label="Tags"
+          className="min-w-[12rem]"
           disabled={readOnly}
-          className={`${METADATA_EDIT_INPUT_CLS} ${METADATA_EDIT_INPUT_DEFAULT_CLS} cursor-pointer appearance-none pr-7 shadow-sm`}
+          display={
+            hasTags ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {displayTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : null
+          }
+          emptyDisplay="add"
+          editing={editingField === "tags" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "tags") setEditingField(null);
+          }}
         >
-          {WIKI_STATUS_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Tags" className="min-w-[12rem]">
-        <TagsInput
-          value={displayTags}
-          onChange={handleTagsChange}
-          options={persistedTags}
-          disabled={readOnly}
-        />
-      </MetadataFieldEdit>
+          <TagsInput
+            value={displayTags}
+            onChange={handleTagsChange}
+            options={persistedTags}
+            disabled={readOnly}
+            embedded
+          />
+        </MetadataInlineEditChip>
+      ) : null}
+      <MetadataMoreFields items={moreFieldItems} onSelect={revealField} disabled={readOnly} />
     </div>
   );
 
@@ -512,44 +520,55 @@ function WikiEditorPanel({
     >
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <StickyThenScroll
+          resetKey={selectedPageFilePath}
           stickyContent={wikiHeader}
           scrollContent={
             <>
               <div className="px-3 pb-2 pt-3">{wikiMetadataStrip}</div>
-              <div className="sticky top-0 z-20 border-t border-slate-200 bg-white px-3 pt-2 shadow-[0_-2px_0_0_#fff] dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_-2px_0_0_#0f172a]">
-                <input
-                  ref={imageInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  aria-hidden
-                  tabIndex={-1}
-                  onChange={handleImageInputChange}
-                />
-                <MarkdownToolbar
-                  {...toolbarProps}
-                  onInsertImage={handleInsertImageClick}
-                  imageDisabled={!repoSlug || !isTauri()}
-                  imageSyncBlocked={imageBlockedBySync}
-                  imageTooltip="Configure storage sync in Project Settings to add images."
-                  onImageConfigureClick={onOpenStorageSyncSettings}
-                  onInsertEntityLink={handleInsertEntityLinkClick}
-                  entityLinkDisabled={!repoSlug}
-                  entityLinkActive={entityLinkPickerOpen}
-                  entityLinkButtonRef={linkButtonRef}
-                />
-                <EntityLinkPicker
-                  open={entityLinkPickerOpen}
-                  anchorRef={linkButtonRef}
-                  onClose={() => setEntityLinkPickerOpen(false)}
-                  repoSlug={repoSlug}
-                  excludePageId={pageId}
-                  onSelect={handleEntityLinkSelect}
-                />
-              </div>
-              <div className="px-3 pb-3 pt-2">
-                <BodyMarkdownEditor {...bodyEditorProps} />
-              </div>
+              <MarkdownEditorChrome
+                isViewMode={toolbarProps.isViewMode}
+                onToggleViewEdit={toolbarProps.onToggleViewEdit}
+                disabled={readOnly}
+                stickyAside={
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    aria-hidden
+                    tabIndex={-1}
+                    onChange={handleImageInputChange}
+                  />
+                }
+                toolbar={
+                  <>
+                    <MarkdownToolbar
+                      {...toolbarProps}
+                      onInsertImage={handleInsertImageClick}
+                      imageDisabled={!repoSlug || !isTauri()}
+                      imageSyncBlocked={imageBlockedBySync}
+                      imageTooltip="Configure storage sync in Project Settings to add images."
+                      onImageConfigureClick={onOpenStorageSyncSettings}
+                      onInsertEntityLink={handleInsertEntityLinkClick}
+                      entityLinkDisabled={!repoSlug}
+                      entityLinkActive={entityLinkPickerOpen}
+                      entityLinkButtonRef={linkButtonRef}
+                    />
+                    <EntityLinkPicker
+                      open={entityLinkPickerOpen}
+                      anchorRef={linkButtonRef}
+                      onClose={() => setEntityLinkPickerOpen(false)}
+                      repoSlug={repoSlug}
+                      excludePageId={pageId}
+                      onSelect={handleEntityLinkSelect}
+                    />
+                  </>
+                }
+              >
+                <div className="px-3 pb-3 pt-1">
+                  <BodyMarkdownEditor {...bodyEditorProps} />
+                </div>
+              </MarkdownEditorChrome>
             </>
           }
         />

@@ -7,7 +7,10 @@ import HiddenViewBanner from "../components/HiddenViewBanner";
 import { useRefetchWhenActive } from "../components/PersistentView";
 import SearchToggleButton from "../components/SearchToggleButton";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
-import SidebarSection from "../components/SidebarSection";
+import SidebarSection, {
+  COMPACT_TREE_PADDING_PER_LEVEL,
+  COMPACT_TREE_ROW_CONTENT_GAP,
+} from "../components/SidebarSection";
 import TitleBarAddButton from "../components/TitleBarAddButton";
 import Tooltip from "../components/Tooltip";
 import TreeToolbar from "../components/TreeToolbar";
@@ -97,15 +100,12 @@ function WikiPage({
   const [pageDetail, setPageDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [pageDetailLoadGeneration, setPageDetailLoadGeneration] = useState(0);
-  const [isEditing, setIsEditing] = useState(false);
   const [expanded, setExpanded] = useState(() => new Set());
   const selectedPathRef = useRef(null);
   const pagesRef = useRef([]);
   const pageDetailFetchIdRef = useRef(0);
-  const isEditingRef = useRef(false);
   selectedPathRef.current = selectedPath;
   pagesRef.current = pages;
-  isEditingRef.current = isEditing;
   const { pushHistory } = useSearchPrefs("wiki");
 
   const queryParams = useMemo(() => {
@@ -216,7 +216,6 @@ function WikiPage({
   const clearPageSelection = useCallback(() => {
     setSelectedPath(null);
     setPageDetail(null);
-    setIsEditing(false);
     setSelectedWikiPaths(new Set());
   }, []);
 
@@ -277,7 +276,7 @@ function WikiPage({
       const stillThere = (items || []).some((p) => p.file_path === path);
       const action = shouldApplyRefreshedDetail({
         stillThere,
-        isEditing: isEditingRef.current,
+        isEditing: true,
       });
       if (action === "clear") {
         clearPageSelection();
@@ -286,7 +285,7 @@ function WikiPage({
       if (action !== "apply") return;
       try {
         const fresh = await getWikiPageDetail(path, activeRepoSlug);
-        if (selectedPathRef.current !== path || isEditingRef.current) return;
+        if (selectedPathRef.current !== path) return;
         setPageDetail(fresh);
         setPageDetailLoadGeneration((g) => g + 1);
       } catch {
@@ -323,7 +322,6 @@ function WikiPage({
   useEffect(() => {
     setSelectedPath(null);
     setPageDetail(null);
-    setIsEditing(false);
     setSelectedFolderPath(null);
     setOpenedFolderPath(null);
     setCreatingFolder(false);
@@ -395,23 +393,6 @@ function WikiPage({
     handleSelectPage(pendingOpenWiki);
     onPendingOpenWikiConsumed?.();
   }, [pendingOpenWiki, handleSelectPage, onPendingOpenWikiConsumed]);
-
-  const handleToggleEdit = (toEdit, draft) => {
-    if (archivedViewOpen && toEdit) return;
-    if (toEdit === false && draft != null && selectedPath != null) {
-      setPageDetail((prev) => {
-        if (!prev || prev.file_path !== selectedPath) return prev;
-        return {
-          ...prev,
-          title: draft.title ?? prev.title,
-          body: draft.body ?? prev.body,
-          tags: Array.isArray(draft.tags) ? draft.tags : prev.tags,
-          status: draft.status ?? prev.status,
-        };
-      });
-    }
-    setIsEditing(!!toEdit);
-  };
 
   const startInlineCreate = useCallback(
     (folderPath) => {
@@ -1106,6 +1087,8 @@ function WikiPage({
           pinningEnabled={false}
           showCaseId={false}
           caseRowIcon={<WikiPageIcon />}
+          treePaddingPerLevel={COMPACT_TREE_PADDING_PER_LEVEL}
+          treeContentGap={COMPACT_TREE_ROW_CONTENT_GAP}
         />
       </TreeScrollContainer>
     </TreeAreaHoverProvider>
@@ -1157,9 +1140,7 @@ function WikiPage({
           selectedPageFilePath={selectedPath}
           pageDetailLoading={detailLoading}
           pageDetailLoadGeneration={pageDetailLoadGeneration}
-          isEditing={archivedViewOpen ? false : isEditing}
           readOnly={archivedViewOpen}
-          onToggleEdit={handleToggleEdit}
           onSave={handleAutoSavePage}
           onStartCreate={canCreatePage ? handleStartCreate : undefined}
           allTags={allWikiTags}

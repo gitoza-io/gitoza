@@ -100,11 +100,8 @@ pub async fn sync_automation_executions(
 
     for exec_ref in &remote {
         discovered += 1;
-        let execution_id = automation_paths::execution_id(
-            &exec_ref.pipeline_name,
-            &exec_ref.date_folder,
-            &exec_ref.build_id,
-        );
+        let execution_id =
+            automation_paths::execution_id_from_folder(&exec_ref.execution_folder);
         let skip = {
             let conn_arc =
                 crate::open_repo_db(state, repo_slug).map_err(|e| format!("open db: {e:#}"))?;
@@ -164,13 +161,7 @@ pub async fn sync_automation_executions(
 fn remote_execution_ids(remote: &[RemoteExecutionRef]) -> HashSet<String> {
     remote
         .iter()
-        .map(|exec_ref| {
-            automation_paths::execution_id(
-                &exec_ref.pipeline_name,
-                &exec_ref.date_folder,
-                &exec_ref.build_id,
-            )
-        })
+        .map(|exec_ref| automation_paths::execution_id_from_folder(&exec_ref.execution_folder))
         .collect()
 }
 

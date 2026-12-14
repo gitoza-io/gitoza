@@ -7,38 +7,37 @@ import {
   buildAutomationUploadJunitPathDisplay,
   buildAutomationUploadPrefix,
   buildCloudDriveCiUploadSnippet,
-  buildLocalCiUploadSnippet,
   buildS3CiUploadSnippet,
 } from "./buildAutomationUploadPrefix.js";
 
 describe("buildAutomationUploadPrefix", () => {
   it("builds path without s3 prefix", () => {
     expect(buildAutomationUploadPrefix("my-repo", null)).toBe(
-      "my-repo/test_results/{pipeline}/{date}/{build_id}",
+      "my-repo/test_results/{pipeline}/{build_id}",
     );
   });
 
   it("builds path with s3 prefix", () => {
     expect(buildAutomationUploadPrefix("my-repo", "team-assets/")).toBe(
-      "team-assets/my-repo/test_results/{pipeline}/{date}/{build_id}",
+      "team-assets/my-repo/test_results/{pipeline}/{build_id}",
     );
   });
 
   it("builds junit file path for S3", () => {
     expect(buildAutomationUploadJunitPath("my-repo", "team-assets")).toBe(
-      "team-assets/my-repo/test_results/{pipeline}/{date}/{build_id}/junit.xml",
+      "team-assets/my-repo/test_results/{pipeline}/{build_id}/junit.xml",
     );
   });
 
   it("builds cloud-drive relative path without local base", () => {
     expect(buildAutomationCloudDriveJunitPath("test")).toBe(
-      "test/test_results/{pipeline}/{date}/{build_id}/junit.xml",
+      "test/test_results/{pipeline}/{build_id}/junit.xml",
     );
   });
 
   it("builds local sync path for cloud drive provider", () => {
     expect(buildAutomationLocalSyncJunitPath("test", "/Users/me/OneDrive/Assets")).toBe(
-      "/Users/me/OneDrive/Assets/test/test_results/{pipeline}/{date}/{build_id}/junit.xml",
+      "/Users/me/OneDrive/Assets/test/test_results/{pipeline}/{build_id}/junit.xml",
     );
   });
 
@@ -48,7 +47,7 @@ describe("buildAutomationUploadPrefix", () => {
         provider_type: "cloud_api",
         s3_prefix: "Assets",
       }),
-    ).toBe("Assets/test/test_results/{pipeline}/{date}/{build_id}/junit.xml");
+    ).toBe("Assets/test/test_results/{pipeline}/{build_id}/junit.xml");
   });
 
   it("builds display path for cloud drive as cloud-relative path only", () => {
@@ -57,7 +56,7 @@ describe("buildAutomationUploadPrefix", () => {
         provider_type: "local_path",
         local_assets_path: "/Users/me/OneDrive/Assets",
       }),
-    ).toBe("test/test_results/{pipeline}/{date}/{build_id}/junit.xml");
+    ).toBe("test/test_results/{pipeline}/{build_id}/junit.xml");
   });
 });
 
@@ -65,7 +64,7 @@ describe("buildS3CiUploadSnippet", () => {
   it("includes repo slug and aws s3 cp commands", () => {
     const snippet = buildS3CiUploadSnippet({
       repoSlug: "acme-tests",
-      uploadPrefix: "acme-tests/test_results/{pipeline}/{date}/{build_id}",
+      uploadPrefix: "acme-tests/test_results/{pipeline}/{build_id}",
       bucket: "my-bucket",
     });
     expect(snippet).toContain("REPO_SLUG: acme-tests");
@@ -73,8 +72,8 @@ describe("buildS3CiUploadSnippet", () => {
     expect(snippet).toContain("aws s3 cp reports/junit.xml");
     expect(snippet).toContain("aws s3 cp meta.json");
     expect(snippet).toContain("${PIPELINE}");
-    expect(snippet).toContain("${DATE_DAY}");
     expect(snippet).toContain("${BUILD_ID}");
+    expect(snippet).not.toContain("DATE_DAY");
   });
 });
 

@@ -1,15 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CommentStream from "./CommentStream";
 import { useGitUserName } from "../hooks/useGitUserName";
-import { ChevronDown, FilePlus2, Pencil, Eye, Save, Table2, X } from "lucide-react";
+import { ChevronDown, FilePlus2, Save, Table2, X } from "lucide-react";
 import CaseBreadcrumb from "./CaseBreadcrumb";
-import CaseDetailView from "./CaseDetailView";
 import { CustomFieldsEditStrip } from "./CaseCustomFields";
-import { METADATA_EDIT_INPUT_CLS, METADATA_EDIT_INPUT_DEFAULT_CLS, MetadataFieldEdit } from "./MetadataField";
+import {
+  METADATA_VALUE_CLS,
+  METADATA_VALUE_DEFAULT_CLS,
+  MetadataEnumChip,
+  MetadataInlineEditChip,
+  MetadataLinkEditChip,
+} from "./MetadataField";
+import TicketIdChip from "./TicketIdChip";
+import { getTagColorClass } from "../utils/tagColor";
 import DetailPanel from "./DetailPanel";
+import DetailPlainTitle from "./DetailPlainTitle";
+import MetadataMoreFields from "./MetadataMoreFields";
 import Tooltip from "./Tooltip";
 import DetailPanelEmpty from "./DetailPanelEmpty";
 import ApproveStatusBadge from "./ApproveStatusBadge";
+import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import EntityLinkPicker from "./EntityLinkPicker";
 import StickyThenScroll from "./StickyThenScroll";
@@ -39,8 +49,11 @@ const selectCls =
   "w-full rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none ring-indigo-400 transition focus:ring-2 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100";
 const labelCls = "mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400";
 
-const inlineCls =
-  "bg-transparent border-0 border-b border-transparent outline-none transition-colors focus:border-indigo-400 dark:focus:border-indigo-500";
+const CASE_PRIORITY_OPTIONS = [
+  { value: "high", label: "High", labelClass: priorityColors.high },
+  { value: "medium", label: "Medium", labelClass: priorityColors.medium },
+  { value: "low", label: "Low", labelClass: priorityColors.low },
+];
 
 function capitalize(str) {
   if (!str) return "";
@@ -67,15 +80,13 @@ const normalizeCaseDraft = (d) => ({
 });
 
 /**
- * Fixed right panel: empty state, read-only detail, or inline edit/create. Save-as-template uses a small name modal.
- * Edit mode auto-saves with debounce; Save button removed. Cancel / Eye discards pending draft.
+ * Fixed right panel: empty state, editable detail, or create. Save-as-template uses a small name modal.
+ * Detail auto-saves with debounce when ready and not locked.
  */
 function CaseEditorPanel({
   caseDetail,
   selectedCaseFilePath,
   caseDetailLoading = false,
-  isEditing,
-  onToggleEdit,
   onClearSelection,
   onSave,
   onPostCaseComment,
@@ -126,9 +137,13 @@ function CaseEditorPanel({
   const [saveTemplateError, setSaveTemplateError] = useState("");
   const [saveTemplateSubmitting, setSaveTemplateSubmitting] = useState(false);
   const [commentPosting, setCommentPosting] = useState(false);
+  const [forceShow, setForceShow] = useState(() => new Set());
+  const [editingField, setEditingField] = useState(null);
+  const [customStartNonce, setCustomStartNonce] = useState(0);
   const gitUserName = useGitUserName(repoSlug, gitProfileVersion);
 
   const prevInitKeyRef = useRef(null);
+  const titleInputRef = useRef(null);
   const bodyMeasureRef = useRef(null);
   const templateMenuRef = useRef(null);
   /**
@@ -174,19 +189,33 @@ function CaseEditorPanel({
     setParams(caseDetail.params ?? {});
     setBody(caseDetail.body ?? "");
     setError("");
+    setForceShow(new Set());
+    setEditingField(null);
     setFormSyncedPath(selectedCaseFilePath);
   }, [caseDetail, selectedCaseFilePath]);
 
+  const revealField = useCallback((id) => {
+    setForceShow((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    if (id === "custom") {
+      setCustomStartNonce((n) => n + 1);
+      setEditingField(null);
+      return;
+    }
+    setEditingField(id);
+  }, []);
+
   useEffect(() => {
-    if (!isEditing) {
-      prevInitKeyRef.current = null;
+    if (!caseDetailReady || editorLocked) {
       setMeasuredBodyHeight(null);
     }
-  }, [isEditing]);
+  }, [caseDetailReady, editorLocked]);
 
-  // When switching to edit mode, measure text height with a hidden textarea then set editor height (avoids fixed small height on first paint).
   useEffect(() => {
-    if (!isEditing || !bodyMeasureRef.current) return;
+    if (!caseDetailReady || editorLocked || !bodyMeasureRef.current) return;
     let cancelled = false;
     const id = requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -199,7 +228,7 @@ function CaseEditorPanel({
       cancelled = true;
       cancelAnimationFrame(id);
     };
-  }, [isEditing, body]);
+  }, [caseDetailReady, editorLocked, body]);
 
   useEffect(() => {
     if (showCreateForm) {
@@ -300,7 +329,7 @@ function CaseEditorPanel({
   );
 
   const { flush } = useDebouncedAutoSave({
-    enabled: isEditing && !!selectedCaseFilePath && caseDetailReady,
+    enabled: !editorLocked && !!selectedCaseFilePath && caseDetailReady,
     key: selectedCaseFilePath,
     draft,
     persisted: persistedSnapshot,
@@ -315,7 +344,7 @@ function CaseEditorPanel({
   }, [flush]);
 
   useEffect(() => {
-    if (!isEditing || !repoSlug || !caseDetailReady) {
+    if (editorLocked || !repoSlug || !caseDetailReady) {
       setCaseTemplates([]);
       setTemplateMenuOpen(false);
       return;
@@ -335,7 +364,7 @@ function CaseEditorPanel({
     return () => {
       cancelled = true;
     };
-  }, [isEditing, repoSlug, caseDetailReady, selectedCaseFilePath]);
+  }, [editorLocked, repoSlug, caseDetailReady, selectedCaseFilePath]);
 
   useEffect(() => {
     if (!templateMenuOpen) return;
@@ -412,6 +441,7 @@ function CaseEditorPanel({
     initialHeight: measuredBodyHeight ?? undefined,
     livePreview: true,
     repoSlug,
+    entityKey: selectedCaseFilePath || null,
   });
 
   const processImageFile = useCallback(
@@ -677,56 +707,41 @@ function CaseEditorPanel({
     );
   }
 
-  // ─── Read-only detail + edit toggle ───
-  if (!isEditing && caseDetail) {
-    return (
-      <DetailPanel title={<CaseBreadcrumb filePath={caseDetail.file_path} />} bodyScroll={false}>
-        <CaseDetailView
-          testCase={{ ...caseDetail, body: body ?? caseDetail.body }}
-          repoSlug={repoSlug}
-          reviewEnabled={reviewEnabled}
-          onOpenTicket={onOpenTicket}
-          onOpenWikiPage={onOpenWikiPage}
-          scrollEndContent={caseCommentStream}
-          caseIdRowExtra={
-            !editorLocked ? (
-              <Tooltip label="Edit" placement="bottom-end">
-                <button
-                  type="button"
-                  onClick={() => onToggleEdit?.(true)}
-                  className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
-                  aria-label="Edit"
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
-              </Tooltip>
-            ) : null
-          }
-        />
-      </DetailPanel>
-    );
-  }
-
-  // ─── Edit mode: sticky header + toolbar, only body scrolls (same pattern as Run) ───
+  // ─── Detail: sticky header + toolbar, only body scrolls (same pattern as Run) ───
   const priorityKey = priority.toLowerCase();
   const archivedByPath = isCaseArchived({
     file_path: caseDetail?.file_path ?? selectedCaseFilePath,
   });
 
+  const normRequirementIds = normalizeRequirementIds(requirementIds);
+  const hasRequirement = normRequirementIds.length > 0;
+  const hasTags = displayTags.length > 0;
+  const hasCustom = Object.keys(params ?? {}).length > 0;
+  const showRequirement = hasRequirement || forceShow.has("requirement");
+  const showTags = hasTags || forceShow.has("tags");
+  const showCustomStrip = hasCustom || forceShow.has("custom") || customStartNonce > 0;
+  const moreFieldItems = [];
+  if (!hasRequirement && !forceShow.has("requirement")) {
+    moreFieldItems.push({ id: "requirement", label: "Requirement" });
+  }
+  if (!hasTags && !forceShow.has("tags")) moreFieldItems.push({ id: "tags", label: "Tags" });
+  moreFieldItems.push({ id: "custom", label: "Custom field" });
+
   const caseHeader = (
-    <header className="relative z-20 border-b border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-700 dark:bg-slate-900">
+    <header className="relative z-20 border-b border-slate-200 px-3 py-3 dark:border-slate-700">
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="text"
+        <DetailPlainTitle
+          inputRef={titleInputRef}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={setTitle}
           placeholder="Untitled Test Case"
-          className={`${inlineCls} min-w-0 flex-1 rounded border border-indigo-200 bg-white text-lg font-bold leading-snug text-slate-900 outline-none ring-indigo-400 placeholder:text-slate-300 focus:border-indigo-400 focus:ring-2 dark:border-indigo-500/40 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-600`}
+          disabled={editorLocked}
+          aria-label="Test case title"
         />
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <span className="font-mono text-sm font-normal tracking-wide text-slate-800 dark:text-slate-100">
-          {caseId || "—"}
+        <span className="font-mono text-xs font-normal tracking-wide text-slate-500 dark:text-slate-400">
+          {caseId || ""}
         </span>
         {archivedByPath ? (
           <span
@@ -736,64 +751,61 @@ function CaseEditorPanel({
             Archived
           </span>
         ) : null}
-        <Tooltip label="Editing mode" placement="bottom">
-          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-100">
-            <Pencil className="h-3 w-3" />
-            Editing
-          </span>
-        </Tooltip>
         <ApproveStatusBadge status={caseDetail?.approve_status} reviewEnabled={reviewEnabled} />
-        <Tooltip label="View" placement="bottom-end">
-          <button
-            type="button"
-            onClick={async () => {
-              await flush();
-              const draft = {
-                title,
-                priority,
-                status,
-                requirement_ids: requirementIds,
-                assigned_to: assignedTo,
-                automated,
-                tagsStr,
-                body,
-                params,
-                tags: (tagsStr || "").split(",").map((t) => t.trim()).filter(Boolean),
-              };
-              onToggleEdit?.(false, draft);
-            }}
-            className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
-            aria-label="View"
-          >
-            <Eye className="h-4 w-4" />
-          </button>
-        </Tooltip>
       </div>
+      {error ? (
+        <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>
+      ) : null}
     </header>
   );
 
   const caseMetadataStrip = (
-    <div className="flex flex-wrap items-stretch gap-2">
-      <MetadataFieldEdit label="Priority">
-        <select
-          value={priority}
-          onChange={(e) => setPriority(e.target.value)}
-          className={`${METADATA_EDIT_INPUT_CLS} ${priorityColors[priorityKey] || METADATA_EDIT_INPUT_DEFAULT_CLS} cursor-pointer appearance-none pr-7 shadow-sm`}
-        >
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-        </select>
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Requirement" className="min-w-[12rem] max-w-full">
-        <TicketIdsInput
-          value={requirementIds}
-          onChange={setRequirementIds}
-          repoSlug={repoSlug}
-          disabled={editorLocked}
-        />
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Automated">
+    <div className="flex flex-wrap items-stretch gap-x-1 gap-y-1">
+      <MetadataEnumChip
+        label="Priority"
+        value={priority}
+        options={CASE_PRIORITY_OPTIONS}
+        onChange={setPriority}
+        valueClassName={priorityColors[priorityKey] || METADATA_VALUE_DEFAULT_CLS}
+        formatDisplay={(v) => capitalize(v)}
+        disabled={editorLocked}
+      />
+      <MetadataInlineEditChip
+        label="Assignee"
+        disabled={editorLocked}
+        display={
+          assignedTo ? (
+            <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
+              {assignedTo}
+            </span>
+          ) : null
+        }
+        emptyDisplay="add"
+        editing={editingField === "assignee" ? true : undefined}
+        onEditingChange={(next) => {
+          if (!next && editingField === "assignee") setEditingField(null);
+        }}
+      >
+        {({ close }) => (
+          <AssigneeInput
+            value={assignedTo}
+            onChange={setAssignedTo}
+            suggestions={allUsernames ?? []}
+            placeholder="Unassigned"
+            onBlur={close}
+            embedded
+          />
+        )}
+      </MetadataInlineEditChip>
+      <MetadataInlineEditChip
+        label="Automated"
+        disabled={editorLocked}
+        display={
+          <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
+            {automated ? "Yes" : "No"}
+          </span>
+        }
+      >
         <label className="flex min-h-[1.75rem] cursor-pointer items-center gap-2 px-0.5">
           <input
             type="checkbox"
@@ -803,30 +815,90 @@ function CaseEditorPanel({
             aria-label="Automated test case"
           />
         </label>
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Assigned to">
-        <AssigneeInput
-          value={assignedTo}
-          onChange={setAssignedTo}
-          suggestions={allUsernames ?? []}
-          placeholder="—"
-        />
-      </MetadataFieldEdit>
-      <MetadataFieldEdit label="Tags" className="min-w-[12rem]">
-        <TagsInput
-          value={displayTags}
-          onChange={handleTagsChange}
-          options={persistedTags}
+      </MetadataInlineEditChip>
+      {showRequirement ? (
+        <MetadataLinkEditChip
+          label="Requirement"
+          className="min-w-[12rem] max-w-full"
+          hasValue={hasRequirement}
+          emptyDisplay="add"
           disabled={editorLocked}
+          editing={editingField === "requirement" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "requirement") setEditingField(null);
+          }}
+          linkContent={
+            <div className="flex flex-wrap items-center gap-1">
+              {normRequirementIds.map((id) => (
+                <TicketIdChip
+                  key={id}
+                  ticketId={id}
+                  repoSlug={repoSlug}
+                  onOpenTicket={onOpenTicket}
+                  showLabel={false}
+                />
+              ))}
+            </div>
+          }
+        >
+          {({ close }) => (
+            <TicketIdsInput
+              value={requirementIds}
+              onChange={setRequirementIds}
+              repoSlug={repoSlug}
+              disabled={editorLocked}
+              embedded
+            />
+          )}
+        </MetadataLinkEditChip>
+      ) : null}
+      {showTags ? (
+        <MetadataInlineEditChip
+          label="Tags"
+          className="min-w-[12rem]"
+          disabled={editorLocked}
+          display={
+            hasTags ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {displayTags.map((tag) => (
+                  <span
+                    key={tag}
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : null
+          }
+          emptyDisplay="add"
+          editing={editingField === "tags" ? true : undefined}
+          onEditingChange={(next) => {
+            if (!next && editingField === "tags") setEditingField(null);
+          }}
+        >
+          <TagsInput
+            value={displayTags}
+            onChange={handleTagsChange}
+            options={persistedTags}
+            disabled={editorLocked}
+            embedded
+          />
+        </MetadataInlineEditChip>
+      ) : null}
+      {showCustomStrip ? (
+        <CustomFieldsEditStrip
+          value={params}
+          onChange={setParams}
+          paramKeys={paramKeys ?? []}
+          paramValuesByKey={paramValuesByKey ?? {}}
+          disabled={editorLocked}
+          displayFirst
+          showAddButton={false}
+          startDraftNonce={customStartNonce}
         />
-      </MetadataFieldEdit>
-      <CustomFieldsEditStrip
-        value={params}
-        onChange={setParams}
-        paramKeys={paramKeys ?? []}
-        paramValuesByKey={paramValuesByKey ?? {}}
-        disabled={editorLocked}
-      />
+      ) : null}
+      <MetadataMoreFields items={moreFieldItems} onSelect={revealField} disabled={editorLocked} />
     </div>
   );
 
@@ -836,119 +908,131 @@ function CaseEditorPanel({
     className:
       "min-h-[7.5rem] w-full overflow-y-hidden resize-none border-0 bg-transparent text-sm leading-relaxed text-ink outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500",
     measureRef: bodyMeasureRef,
+    onOpenTicket,
+    onOpenWikiPage,
   });
 
   return (
     <DetailPanel title={<CaseBreadcrumb filePath={caseDetail?.file_path ?? selectedCaseFilePath} />} bodyScroll={false}>
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <StickyThenScroll
+          resetKey={selectedCaseFilePath}
           stickyContent={caseHeader}
           scrollContent={
             <>
               <div className="px-3 pb-2 pt-3">{caseMetadataStrip}</div>
-              <div className="sticky top-0 z-20 border-t border-slate-200 bg-white px-3 pt-2 shadow-[0_-2px_0_0_#fff] dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_-2px_0_0_#0f172a]">
-                <input
-                  ref={imageInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  aria-hidden
-                  tabIndex={-1}
-                  onChange={handleImageInputChange}
-                />
-                <MarkdownToolbar
-                  {...toolbarProps}
-                  onInsertImage={handleInsertImageClick}
-                  imageDisabled={editorLocked || !repoSlug || !isTauri()}
-                  imageSyncBlocked={imageBlockedBySync}
-                  imageTooltip="Configure storage sync in Project Settings to add images."
-                  onImageConfigureClick={onOpenStorageSyncSettings}
-                  onInsertEntityLink={handleInsertEntityLinkClick}
-                  entityLinkDisabled={editorLocked || !repoSlug}
-                  entityLinkActive={entityLinkPickerOpen}
-                  entityLinkButtonRef={linkButtonRef}
-                  rightContent={
-                    <>
-                      <Tooltip label="Insert action-expectation table" placement="bottom">
-                        <span className="inline-flex shrink-0">
+              <MarkdownEditorChrome
+                isViewMode={toolbarProps.isViewMode}
+                onToggleViewEdit={toolbarProps.onToggleViewEdit}
+                disabled={editorLocked}
+                stickyAside={
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    aria-hidden
+                    tabIndex={-1}
+                    onChange={handleImageInputChange}
+                  />
+                }
+                toolbar={
+                  <>
+                    <MarkdownToolbar
+                      {...toolbarProps}
+                      onInsertImage={handleInsertImageClick}
+                      imageDisabled={editorLocked || !repoSlug || !isTauri()}
+                      imageSyncBlocked={imageBlockedBySync}
+                      imageTooltip="Configure storage sync in Project Settings to add images."
+                      onImageConfigureClick={onOpenStorageSyncSettings}
+                      onInsertEntityLink={handleInsertEntityLinkClick}
+                      entityLinkDisabled={editorLocked || !repoSlug}
+                      entityLinkActive={entityLinkPickerOpen}
+                      entityLinkButtonRef={linkButtonRef}
+                      rightContent={
+                        <>
+                          <Tooltip label="Insert action-expectation table" placement="bottom">
+                            <span className="inline-flex shrink-0">
+                              <button
+                                type="button"
+                                onClick={handleInsertActionExpectationTable}
+                                disabled={editorLocked}
+                                aria-label="Insert action-expectation table"
+                                className="inline-flex shrink-0 items-center justify-center rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300"
+                              >
+                                <Table2 className="h-4 w-4" />
+                              </button>
+                            </span>
+                          </Tooltip>
                           <button
                             type="button"
-                            onClick={handleInsertActionExpectationTable}
-                            disabled={editorLocked}
-                            aria-label="Insert action-expectation table"
+                            onClick={handleOpenSaveTemplateModal}
+                            disabled={editorLocked || saveTemplateSubmitting || !repoSlug}
+                            title={!repoSlug ? "Connect a repository to save templates under .gitoza/test/templates/" : "Save as template"}
+                            aria-label="Save as template"
                             className="inline-flex shrink-0 items-center justify-center rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300"
                           >
-                            <Table2 className="h-4 w-4" />
+                            <Save className="h-4 w-4" />
                           </button>
-                        </span>
-                      </Tooltip>
-                      <button
-                        type="button"
-                        onClick={handleOpenSaveTemplateModal}
-                        disabled={editorLocked || saveTemplateSubmitting || !repoSlug}
-                        title={!repoSlug ? "Connect a repository to save templates under .gitoza/test/templates/" : "Save as template"}
-                        aria-label="Save as template"
-                        className="inline-flex shrink-0 items-center justify-center rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-slate-300"
-                      >
-                        <Save className="h-4 w-4" />
-                      </button>
-                      <div className="relative shrink-0" ref={templateMenuRef}>
-                        <button
-                          type="button"
-                          onClick={() => setTemplateMenuOpen((v) => !v)}
-                          disabled={editorLocked || templatesLoading || !repoSlug}
-                          title={!repoSlug ? "Connect a workspace repository to use templates" : "Insert template"}
-                          aria-label="Insert template"
-                          className="inline-flex min-w-[7.5rem] items-center justify-between gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                        >
-                          <span>Template</span>
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        </button>
-                        {templateMenuOpen ? (
-                          <div className="absolute right-0 z-30 mt-1 w-full overflow-hidden rounded-ui border border-slate-200 bg-white shadow-lg dark:border-slate-600 dark:bg-slate-900">
-                            <div className="max-h-64 overflow-y-auto py-1">
-                              {caseTemplates.length > 0 ? (
-                                caseTemplates.map((t) => (
-                                  <button
-                                    key={t.file_path}
-                                    type="button"
-                                    onClick={() => handleInsertTemplate(t.file_path)}
-                                    className="block w-full truncate px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                                    title={t.stem || t.file_path}
-                                  >
-                                    {t.stem || t.file_path}
-                                  </button>
-                                ))
-                              ) : (
-                                <p className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">No templates available.</p>
-                              )}
-                            </div>
+                          <div className="relative shrink-0" ref={templateMenuRef}>
+                            <button
+                              type="button"
+                              onClick={() => setTemplateMenuOpen((v) => !v)}
+                              disabled={editorLocked || templatesLoading || !repoSlug}
+                              title={!repoSlug ? "Connect a workspace repository to use templates" : "Insert template"}
+                              aria-label="Insert template"
+                              className="inline-flex min-w-[7.5rem] items-center justify-between gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                              <span>Template</span>
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            </button>
+                            {templateMenuOpen ? (
+                              <div className="absolute right-0 z-30 mt-1 w-full overflow-hidden rounded-ui border border-slate-200 bg-white shadow-lg dark:border-slate-600 dark:bg-slate-900">
+                                <div className="max-h-64 overflow-y-auto py-1">
+                                  {caseTemplates.length > 0 ? (
+                                    caseTemplates.map((t) => (
+                                      <button
+                                        key={t.file_path}
+                                        type="button"
+                                        onClick={() => handleInsertTemplate(t.file_path)}
+                                        className="block w-full truncate px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                                        title={t.stem || t.file_path}
+                                      >
+                                        {t.stem || t.file_path}
+                                      </button>
+                                    ))
+                                  ) : (
+                                    <p className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">No templates available.</p>
+                                  )}
+                                </div>
+                              </div>
+                            ) : null}
                           </div>
-                        ) : null}
-                      </div>
-                    </>
-                  }
-                />
-                <EntityLinkPicker
-                  open={entityLinkPickerOpen}
-                  anchorRef={linkButtonRef}
-                  onClose={() => setEntityLinkPickerOpen(false)}
-                  repoSlug={repoSlug}
-                  onSelect={handleEntityLinkSelect}
-                />
-              </div>
-              <div className="px-3 pb-3 pt-2">
-                <div className="relative">
-                  <BodyMarkdownEditor {...bodyEditorProps} />
+                        </>
+                      }
+                    />
+                    <EntityLinkPicker
+                      open={entityLinkPickerOpen}
+                      anchorRef={linkButtonRef}
+                      onClose={() => setEntityLinkPickerOpen(false)}
+                      repoSlug={repoSlug}
+                      onSelect={handleEntityLinkSelect}
+                    />
+                  </>
+                }
+              >
+                <div className="px-3 pb-3 pt-1">
+                  <div className="relative">
+                    <BodyMarkdownEditor {...bodyEditorProps} />
+                  </div>
+                  {caseCommentStream ? <div className="mt-6">{caseCommentStream}</div> : null}
                 </div>
-                {caseCommentStream ? <div className="mt-6">{caseCommentStream}</div> : null}
-              </div>
+              </MarkdownEditorChrome>
             </>
           }
         />
-        {(error || caseDetail?.updated_at || caseDetail?.updated_by) && (
+        {(caseDetail?.updated_at || caseDetail?.updated_by) && (
           <footer className="shrink-0 border-t border-slate-200 px-2 py-1.5 dark:border-slate-700">
-            {error && <div className="mb-1 rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">{error}</div>}
             <UpdatedByLine updatedAt={caseDetail?.updated_at} updatedBy={caseDetail?.updated_by} />
           </footer>
         )}

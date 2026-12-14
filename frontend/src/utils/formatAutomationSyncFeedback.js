@@ -10,7 +10,10 @@ export function formatAutomationSyncFeedback(result) {
   const removed = result?.removed ?? 0;
 
   if (discovered === 0) {
-    return { tone: "neutral", text: "No results on remote yet" };
+    return {
+      tone: "neutral",
+      text: "No matching runs under test_results — see help in the detail panel",
+    };
   }
 
   if (updated > 0) {
