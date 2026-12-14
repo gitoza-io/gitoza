@@ -18,8 +18,6 @@ function ReleaseTicketRow({
   effectiveLevel = 0,
   isSelected = false,
   onSelect,
-  onStatusChange = null,
-  statusChangeDisabled = false,
   rowRef,
   as: Root = "li",
   treePaddingPerLevel = COMPACT_TREE_PADDING_PER_LEVEL,
@@ -46,10 +44,6 @@ function ReleaseTicketRow({
               <TicketListRowMeta
                 status={ticket.status}
                 assignedTo={ticket.assigned_to}
-                disabled={statusChangeDisabled}
-                onStatusChange={
-                  onStatusChange ? (next) => onStatusChange(ticket, next) : null
-                }
               />
             }
             onClick={() => onSelect?.(ticket)}

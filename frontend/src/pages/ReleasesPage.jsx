@@ -44,9 +44,7 @@ import {
   DEFAULT_TICKET_SORT_MODE,
   TICKET_SORT_OPTIONS,
   ticketSortParams,
-  ticketSortRequiresResortOnStatusChange,
 } from "../utils/ticketSort";
-import { updateTicketStatusFromListItem } from "../utils/updateTicketStatusFromListItem";
 import {
   createRelease,
   createTicket,
@@ -1146,64 +1144,6 @@ function ReleasesPage({
     [openedReleaseId, openedProjectName, reloadReleaseTickets, searchChips],
   );
 
-  const handleTicketStatusChange = useCallback(
-    async (ticket, nextStatus) => {
-      if (!activeRepoSlug || !ticket?.file_path) return;
-      const previousStatus = ticket.status;
-      const releaseId =
-        normalizeReleaseId(ticket.release) ||
-        openedReleaseId ||
-        normalizeReleaseId(releaseDetail?.release_id) ||
-        null;
-
-      if (releaseId) {
-        patchTicketInCache(releaseId, ticket.file_path, { status: nextStatus });
-      }
-      if (selectedTicketPathRef.current === ticket.file_path) {
-        setTicketDetail((prev) =>
-          prev && prev.file_path === ticket.file_path
-            ? { ...prev, status: nextStatus }
-            : prev,
-        );
-      }
-
-      try {
-        await updateTicketStatusFromListItem(ticket, nextStatus, activeRepoSlug);
-        if (ticketSortRequiresResortOnStatusChange(ticketSortMode) && releaseId) {
-          const projectName =
-            openedProjectName || parseReleaseId(releaseId)?.project || null;
-          await reloadReleaseTickets(releaseId, projectName, releaseTicketQueryExtras());
-        }
-        void refreshStatusCounts();
-        onAfterRepoWrite?.();
-      } catch (err) {
-        if (releaseId) {
-          patchTicketInCache(releaseId, ticket.file_path, { status: previousStatus });
-        }
-        if (selectedTicketPathRef.current === ticket.file_path) {
-          setTicketDetail((prev) =>
-            prev && prev.file_path === ticket.file_path
-              ? { ...prev, status: previousStatus }
-              : prev,
-          );
-        }
-        window.alert(err?.message || "Failed to update ticket status");
-      }
-    },
-    [
-      activeRepoSlug,
-      openedReleaseId,
-      openedProjectName,
-      releaseDetail?.release_id,
-      patchTicketInCache,
-      ticketSortMode,
-      reloadReleaseTickets,
-      releaseTicketQueryExtras,
-      refreshStatusCounts,
-      onAfterRepoWrite,
-    ],
-  );
-
   const handlePostComment = useCallback(
     async (filePath, text) => {
       if (!activeRepoSlug) return;
@@ -1438,7 +1378,6 @@ function ReleasesPage({
           iconClassName="h-3.5 w-3.5"
         />
       }
-      onTicketStatusChange={handleTicketStatusChange}
     />
   );
 

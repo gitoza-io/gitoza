@@ -59,8 +59,6 @@ function ReleaseNavigatorTreeInner({
   onCloseOpenedRelease = null,
   onCreateTicketUnderRelease = null,
   releaseHeaderActions = null,
-  onTicketStatusChange = null,
-  ticketStatusChangeDisabled = false,
 }) {
   const registry = useVirtualCaseListRegistry();
   const scrollIntentRef = useRef(null);
@@ -275,8 +273,6 @@ function ReleaseNavigatorTreeInner({
               onCommitCreateRelease={onCommitCreateRelease}
               onCancelCreateRelease={onCancelCreateRelease}
               releaseHeaderActions={releaseHeaderActions}
-              onTicketStatusChange={onTicketStatusChange}
-              ticketStatusChangeDisabled={ticketStatusChangeDisabled}
             />
           ))}
         </ul>
@@ -347,8 +343,6 @@ function ProjectTreeBranch({
   onCommitCreateRelease = null,
   onCancelCreateRelease = null,
   releaseHeaderActions = null,
-  onTicketStatusChange = null,
-  ticketStatusChangeDisabled = false,
 }) {
   const releaseFocus = Boolean(openedReleasePath);
   const isProjectExpanded = releaseFocus || expanded.has(projectNode.directory_path);
@@ -468,8 +462,6 @@ function ProjectTreeBranch({
                 onOpenRelease={onOpenRelease}
                 onCloseOpenedRelease={onCloseOpenedRelease}
                 releaseHeaderActions={releaseHeaderActions}
-                onTicketStatusChange={onTicketStatusChange}
-                ticketStatusChangeDisabled={ticketStatusChangeDisabled}
               />
             ))}
           {isProjectExpanded &&
@@ -507,8 +499,6 @@ function ReleaseTreeBranch({
   onOpenRelease = null,
   onCloseOpenedRelease = null,
   releaseHeaderActions = null,
-  onTicketStatusChange = null,
-  ticketStatusChangeDisabled = false,
 }) {
   const releaseFocus = Boolean(openedReleasePath) && openedReleasePath === releaseNode.directory_path;
   const isReleaseExpanded = releaseFocus || expanded.has(releaseNode.directory_path);
@@ -592,8 +582,6 @@ function ReleaseTreeBranch({
                     effectiveLevel={level}
                     isSelected={isSelected}
                     onSelect={onSelectTicket}
-                    onStatusChange={onTicketStatusChange}
-                    statusChangeDisabled={ticketStatusChangeDisabled}
                     rowRef={useDomRef ? (el) => registerTicketRowRef(ticket.file_path, el) : undefined}
                   />
                 );

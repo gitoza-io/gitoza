@@ -58,9 +58,7 @@ import {
   DEFAULT_TICKET_SORT_MODE,
   TICKET_SORT_OPTIONS,
   ticketSortParams,
-  ticketSortRequiresResortOnStatusChange,
 } from "../utils/ticketSort";
-import { updateTicketStatusFromListItem } from "../utils/updateTicketStatusFromListItem";
 import { TreeAreaHoverProvider } from "../contexts/TreeAreaHoverContext";
 import { TreeScrollContainer } from "../contexts/TreeScrollContext";
 import { flushAllAutoSavesBeforeSync } from "../utils/autoSaveFlushRegistry";
@@ -906,56 +904,6 @@ function TicketsPage({
     [],
   );
 
-  const handleTicketStatusChange = useCallback(
-    async (row, nextStatus) => {
-      if (!activeRepoSlug || !row?.file_path) return;
-      const ticket =
-        ticketsRef.current.find((t) => t.file_path === row.file_path) || row;
-      const previousStatus = ticket.status;
-
-      setTickets((prev) => {
-        const next = prev.map((t) =>
-          t.file_path === ticket.file_path ? { ...t, status: nextStatus } : t,
-        );
-        ticketsRef.current = next;
-        return next;
-      });
-      if (selectedPathRef.current === ticket.file_path) {
-        setTicketDetail((prev) =>
-          prev && prev.file_path === ticket.file_path
-            ? { ...prev, status: nextStatus }
-            : prev,
-        );
-      }
-
-      try {
-        await updateTicketStatusFromListItem(ticket, nextStatus, activeRepoSlug);
-        if (ticketSortRequiresResortOnStatusChange(ticketSortMode)) {
-          await reloadTickets({ resort: true });
-        }
-        onAfterRepoWrite?.();
-        void refreshStatusCountsRef.current();
-      } catch (err) {
-        setTickets((prev) => {
-          const next = prev.map((t) =>
-            t.file_path === ticket.file_path ? { ...t, status: previousStatus } : t,
-          );
-          ticketsRef.current = next;
-          return next;
-        });
-        if (selectedPathRef.current === ticket.file_path) {
-          setTicketDetail((prev) =>
-            prev && prev.file_path === ticket.file_path
-              ? { ...prev, status: previousStatus }
-              : prev,
-          );
-        }
-        window.alert(err?.message || "Failed to update ticket status");
-      }
-    },
-    [activeRepoSlug, ticketSortMode, reloadTickets, onAfterRepoWrite],
-  );
-
   const handlePostComment = async (filePath, text) => {
     if (!activeRepoSlug) return;
     const updated = await postTicketComment(filePath, text, activeRepoSlug);
@@ -1130,7 +1078,6 @@ function TicketsPage({
                   <TicketListRowMeta
                     status={row.status}
                     assignedTo={row.assigned_to}
-                    onStatusChange={(next) => handleTicketStatusChange(row, next)}
                   />
                 )
           }
