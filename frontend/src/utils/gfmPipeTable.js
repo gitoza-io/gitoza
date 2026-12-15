@@ -63,6 +63,91 @@ export function isTableSeparatorRow(line) {
 }
 
 /**
+ * Compact pipe-table row for equality compares (trim cells; keep wiki-link pipes).
+ * @param {string[]} cells
+ * @returns {string}
+ */
+function formatCompactPipeRow(cells) {
+  return `| ${cells.map((c) => String(c ?? "").trim()).join(" | ")} |`;
+}
+
+/**
+ * Minimal separator cell while preserving alignment colons.
+ * @param {string} cell
+ * @returns {string}
+ */
+function canonicalizeSeparatorCell(cell) {
+  const t = String(cell ?? "").trim();
+  const left = t.startsWith(":");
+  const right = t.endsWith(":");
+  return `${left ? ":" : ""}---${right ? ":" : ""}`;
+}
+
+/**
+ * @param {string} line
+ * @returns {boolean}
+ */
+function isBlankLine(line) {
+  return String(line ?? "").trim() === "";
+}
+
+/**
+ * Canonicalize GFM pipe tables for equality checks: trim cell padding, minimize
+ * separator dashes (keep alignment), drop blank lines immediately before/after
+ * tables. Fenced code blocks are unchanged. Does not rewrite on-disk storage.
+ * @param {string | null | undefined} md
+ * @returns {string}
+ */
+export function canonicalizeGfmPipeTablesForCompare(md) {
+  if (md == null || typeof md !== "string" || md.length === 0) {
+    return md == null ? "" : md;
+  }
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const fence = consumeFencedCodeBlock(lines, i);
+    if (fence) {
+      out.push(...lines.slice(i, fence.nextIndex));
+      i = fence.nextIndex;
+      continue;
+    }
+
+    const headerCells = parsePipeTableRow(lines[i]);
+    const sepCells =
+      headerCells && i + 1 < lines.length && isTableSeparatorRow(lines[i + 1])
+        ? parsePipeTableRow(lines[i + 1])
+        : null;
+
+    if (headerCells && sepCells) {
+      while (out.length > 0 && isBlankLine(out[out.length - 1])) {
+        out.pop();
+      }
+      out.push(formatCompactPipeRow(headerCells));
+      out.push(formatCompactPipeRow(sepCells.map(canonicalizeSeparatorCell)));
+      i += 2;
+      while (i < lines.length) {
+        if (consumeFencedCodeBlock(lines, i)) break;
+        if (isBlankLine(lines[i])) break;
+        if (isTableSeparatorRow(lines[i])) break;
+        const bodyCells = parsePipeTableRow(lines[i]);
+        if (!bodyCells) break;
+        out.push(formatCompactPipeRow(bodyCells));
+        i += 1;
+      }
+      while (i < lines.length && isBlankLine(lines[i])) {
+        i += 1;
+      }
+      continue;
+    }
+
+    out.push(lines[i]);
+    i += 1;
+  }
+  return out.join("\n");
+}
+
+/**
  * Escape `|` → `\|` inside a single wikilink match (skip already-escaped).
  * @param {string} match
  * @returns {string}

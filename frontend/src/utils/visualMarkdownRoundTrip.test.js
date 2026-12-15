@@ -236,6 +236,32 @@ Cost is 2 * 3 and [note] plus AT&T where x < y and a ~ b.`;
     expect(out).toMatch(/\|[-: |]+\|/);
   });
 
+  it("treats TipTap table pretty-print as equal under normalizeMarkdownForCompare", () => {
+    const compact = `## Planning
+| View | What you do |
+|------|-------------|
+| **Tickets** | Browse and edit ticket YAML under \`.gitoza/tasks/tickets/\` |
+| **Releases** | Project-scoped release files and linked tickets |
+| **Library** | Nested wiki folders and pages under \`.gitoza/wiki/\` |`;
+    const out = roundTrip(compact);
+    expect(normalizeMarkdownForCompare(out)).toBe(
+      normalizeMarkdownForCompare(compact),
+    );
+  });
+
+  it("treats TipTap list-nested fence indent as equal under normalizeMarkdownForCompare", () => {
+    const authored = `1. Open **Connect Repository**.
+2. Choose **HTTPS** and paste:
+   \`\`\`text
+   https://github.com/gitoza-io/gitoza-handbook.git
+   \`\`\``;
+    const out = roundTrip(authored);
+    expect(out).toContain(" https://github.com/gitoza-io/gitoza-handbook.git");
+    expect(normalizeMarkdownForCompare(out)).toBe(
+      normalizeMarkdownForCompare(authored),
+    );
+  });
+
   it("keeps labeled wiki links in one GFM table cell", () => {
     const src = `| Note | Other |
 | --- | --- |

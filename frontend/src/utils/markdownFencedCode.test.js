@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { consumeFencedCodeBlock, isFenceOpenLine } from "./markdownFencedCode";
+import {
+  canonicalizeFencedCodeBlocksForCompare,
+  consumeFencedCodeBlock,
+  isFenceOpenLine,
+} from "./markdownFencedCode";
+import { normalizeMarkdownForCompare } from "./visualMarkdownExtensions";
 
 describe("isFenceOpenLine", () => {
   it("accepts backtick and tilde fences with optional lang", () => {
@@ -61,5 +66,82 @@ describe("consumeFencedCodeBlock", () => {
     const result = consumeFencedCodeBlock(lines, 0);
     expect(result?.lang).toBe("mermaid");
     expect(result?.code).toBe("flowchart LR\n  A --> B");
+  });
+});
+
+describe("canonicalizeFencedCodeBlocksForCompare", () => {
+  it("dedents TipTap +1 content indent under list-nested fences", () => {
+    const authored = `2. Choose **HTTPS** and paste:
+   \`\`\`text
+   https://github.com/gitoza-io/gitoza-handbook.git
+   \`\`\``;
+    const tipTap = `2. Choose **HTTPS** and paste:
+   \`\`\`text
+    https://github.com/gitoza-io/gitoza-handbook.git
+   \`\`\``;
+    expect(canonicalizeFencedCodeBlocksForCompare(authored)).toBe(
+      canonicalizeFencedCodeBlocksForCompare(tipTap),
+    );
+  });
+
+  it("drops blank lines immediately before fences", () => {
+    const withBlank = `paste:
+
+\`\`\`text
+url
+\`\`\``;
+    const tight = `paste:
+\`\`\`text
+url
+\`\`\``;
+    expect(canonicalizeFencedCodeBlocksForCompare(withBlank)).toBe(
+      canonicalizeFencedCodeBlocksForCompare(tight),
+    );
+  });
+
+  it("preserves relative indent inside code after stripping common indent", () => {
+    const md = `\`\`\`js
+  if (x) {
+    return 1
+  }
+\`\`\``;
+    const out = canonicalizeFencedCodeBlocksForCompare(md);
+    expect(out).toContain("if (x) {");
+    expect(out).toContain("  return 1");
+  });
+
+  it("leaves unclosed fences without inventing a closer", () => {
+    const md = "```js\nconst x = 1";
+    expect(canonicalizeFencedCodeBlocksForCompare(md)).toBe("```js\nconst x = 1");
+  });
+});
+
+describe("normalizeMarkdownForCompare fences", () => {
+  it("treats authored and TipTap-indented list fences as equal", () => {
+    const authored = `1. Open **Connect Repository**.
+2. Choose **HTTPS** and paste:
+   \`\`\`text
+   https://github.com/gitoza-io/gitoza-handbook.git
+   \`\`\``;
+    const tipTap = `1. Open **Connect Repository**.
+2. Choose **HTTPS** and paste:
+   \`\`\`text
+    https://github.com/gitoza-io/gitoza-handbook.git
+   \`\`\``;
+    expect(normalizeMarkdownForCompare(authored)).toBe(
+      normalizeMarkdownForCompare(tipTap),
+    );
+  });
+
+  it("does not treat real code content changes as equal", () => {
+    const a = `\`\`\`text
+https://github.com/gitoza-io/gitoza-handbook.git
+\`\`\``;
+    const b = `\`\`\`text
+https://github.com/gitoza-io/other.git
+\`\`\``;
+    expect(normalizeMarkdownForCompare(a)).not.toBe(
+      normalizeMarkdownForCompare(b),
+    );
   });
 });

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalizeGfmPipeTablesForCompare,
   escapeWikiLinkPipesForGfm,
   isTableSeparatorRow,
   parsePipeTableRow,
 } from "./gfmPipeTable";
+import { normalizeMarkdownForCompare } from "./visualMarkdownExtensions";
 
 describe("parsePipeTableRow", () => {
   it("returns null when line is not a pipe row", () => {
@@ -76,5 +78,99 @@ describe("escapeWikiLinkPipesForGfm", () => {
   it("returns empty for nullish", () => {
     expect(escapeWikiLinkPipesForGfm(null)).toBe("");
     expect(escapeWikiLinkPipesForGfm("")).toBe("");
+  });
+});
+
+describe("canonicalizeGfmPipeTablesForCompare", () => {
+  const compact = `| View | What you do |
+|------|-------------|
+| **Tickets** | Browse tickets |`;
+
+  const padded = `| View         | What you do     |
+| ------------ | --------------- |
+| **Tickets**  | Browse tickets  |`;
+
+  it("collapses padded TipTap-style tables to compact form", () => {
+    expect(canonicalizeGfmPipeTablesForCompare(padded)).toBe(
+      canonicalizeGfmPipeTablesForCompare(compact),
+    );
+  });
+
+  it("drops blank lines immediately around tables", () => {
+    const withBlanks = `## Planning
+
+${padded}
+
+## Testing`;
+    const tight = `## Planning
+${compact}
+## Testing`;
+    expect(canonicalizeGfmPipeTablesForCompare(withBlanks)).toBe(
+      canonicalizeGfmPipeTablesForCompare(tight),
+    );
+  });
+
+  it("preserves alignment colons on separators", () => {
+    const left = canonicalizeGfmPipeTablesForCompare(
+      `| A | B |\n| :--- | ---: |\n| 1 | 2 |`,
+    );
+    expect(left).toContain("| :--- | ---: |");
+  });
+
+  it("leaves fenced code tables unchanged", () => {
+    const md = "```\n| A | B |\n| --- | --- |\n| 1 | 2 |\n```";
+    expect(canonicalizeGfmPipeTablesForCompare(md)).toBe(md);
+  });
+});
+
+describe("normalizeMarkdownForCompare tables", () => {
+  it("treats compact and padded tables as equal", () => {
+    const compact = `| View | What you do |
+|------|-------------|
+| **Tickets** | Browse and edit ticket YAML under \`.gitoza/tasks/tickets/\` |
+| **Releases** | Project-scoped release files and linked tickets |
+| **Library** | Nested wiki folders and pages under \`.gitoza/wiki/\` |`;
+
+    const padded = `| View         | What you do                                                |
+| ------------ | ---------------------------------------------------------- |
+| **Tickets**  | Browse and edit ticket YAML under \`.gitoza/tasks/tickets/\` |
+| **Releases** | Project-scoped release files and linked tickets            |
+| **Library**  | Nested wiki folders and pages under \`.gitoza/wiki/\`        |`;
+
+    expect(normalizeMarkdownForCompare(compact)).toBe(
+      normalizeMarkdownForCompare(padded),
+    );
+  });
+
+  it("treats padded tables with surrounding blank lines as equal to compact", () => {
+    const compact = `## Planning
+| View | What you do |
+|------|-------------|
+| **Tickets** | Browse tickets |
+## Testing`;
+
+    const padded = `## Planning
+
+| View         | What you do     |
+| ------------ | --------------- |
+| **Tickets**  | Browse tickets  |
+
+## Testing`;
+
+    expect(normalizeMarkdownForCompare(compact)).toBe(
+      normalizeMarkdownForCompare(padded),
+    );
+  });
+
+  it("does not treat real cell content changes as equal", () => {
+    const a = `| View | What you do |
+|------|-------------|
+| **Tickets** | Browse tickets |`;
+    const b = `| View | What you do |
+|------|-------------|
+| **Tickets** | Browse cases |`;
+    expect(normalizeMarkdownForCompare(a)).not.toBe(
+      normalizeMarkdownForCompare(b),
+    );
   });
 });
