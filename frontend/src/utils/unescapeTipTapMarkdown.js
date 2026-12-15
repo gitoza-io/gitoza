@@ -1,5 +1,6 @@
 import { consumeFencedCodeBlock } from "./markdownFencedCode";
-import { unescapeMarkdownWikiLinks } from "./ticketLinks";
+import { mapLineOutsideInlineCode } from "./markdownInlineCode";
+import { unescapeMarkdownWikiLinks, WIKI_LINK_RE } from "./ticketLinks";
 
 /** Characters TipTap's `escapeMarkdownSyntax` backslash-escapes. */
 const TIPTAP_ESCAPED_RE = /\\([\\`*_[\]~])/g;
@@ -18,87 +19,35 @@ function unescapeSyntaxAndEntities(text) {
 }
 
 /**
- * True when `index` is a character preceded by an odd number of backslashes.
- * @param {string} line
- * @param {number} index
- * @returns {boolean}
+ * TipTap's GFM table serializer may emit `\|` inside code marks; restore
+ * wiki-link pipes so handbook examples like `` `[[id|label]]` `` persist.
+ * @param {string} content
+ * @returns {string}
  */
-function isEscapedAt(line, index) {
-  let n = 0;
-  let j = index - 1;
-  while (j >= 0 && line[j] === "\\") {
-    n += 1;
-    j -= 1;
-  }
-  return n % 2 === 1;
-}
-
-/**
- * Index of the next backtick that is not backslash-escaped, or -1.
- * @param {string} line
- * @param {number} from
- * @returns {number}
- */
-function indexOfUnescapedBacktick(line, from) {
-  let i = from;
-  while (i < line.length) {
-    if (line[i] === "`" && !isEscapedAt(line, i)) return i;
-    i += 1;
-  }
-  return -1;
-}
-
-/**
- * Index just past a closing backtick run of length `n`, or -1 if none.
- * @param {string} line
- * @param {number} from
- * @param {number} n
- * @returns {number}
- */
-function findClosingBackticks(line, from, n) {
-  let i = from;
-  while (i < line.length) {
-    if (line[i] !== "`") {
-      i += 1;
-      continue;
-    }
-    let m = 0;
-    while (i + m < line.length && line[i + m] === "`") m += 1;
-    if (m === n) return i + m;
-    i += m;
-  }
-  return -1;
+function unescapeWikiPipesInInlineCodeContent(content) {
+  return String(content).replace(new RegExp(WIKI_LINK_RE.source, "g"), (m) =>
+    m.replace(/\\\|/g, "|"),
+  );
 }
 
 /**
  * Unescape TipTap syntax outside inline code spans (`…`, `` … ``, …).
  * Backslash-escaped backticks (`\``) are literal, not code delimiters.
+ * Also restores `\|` → `|` inside wikilinks that live in inline code.
  * @param {string} line
  * @returns {string}
  */
 function unescapeOutsideInlineCode(line) {
-  let out = "";
-  let i = 0;
-  while (i < line.length) {
-    if (line[i] === "`" && !isEscapedAt(line, i)) {
-      let n = 0;
-      while (i + n < line.length && line[i + n] === "`") n += 1;
-      const close = findClosingBackticks(line, i + n, n);
-      if (close === -1) {
-        out += unescapeSyntaxAndEntities(line.slice(i));
-        break;
-      }
-      out += line.slice(i, close);
-      i = close;
-      continue;
-    }
-    const next = indexOfUnescapedBacktick(line, i);
-    const chunk = next === -1 ? line.slice(i) : line.slice(i, next);
-    out += unescapeSyntaxAndEntities(chunk);
-    if (next === -1) break;
-    i = next;
-  }
-  return out;
+  return mapLineOutsideInlineCode(
+    line,
+    unescapeSyntaxAndEntities,
+    (fullSpan, content, fenceLen) => {
+      const fixed = unescapeWikiPipesInInlineCodeContent(content);
+      if (fixed === content) return fullSpan;
+      const ticks = "`".repeat(fenceLen);
+      return `${ticks}${fixed}${ticks}`;
+    },
+  );
 }
 
 /**

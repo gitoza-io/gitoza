@@ -227,7 +227,11 @@ const VisualMarkdownEditor = forwardRef(function VisualMarkdownEditor(
 
   useEffect(() => {
     if (!editor) return;
-    editor.setEditable(!disabled);
+    const nextEditable = !disabled;
+    if (editor.isEditable === nextEditable) return;
+    // TipTap defaults emitUpdate=true; that would fire onUpdate → onChange and
+    // autosave TipTap serializer rewrites with no user edit.
+    editor.setEditable(nextEditable, false);
   }, [editor, disabled]);
 
   useEffect(() => {

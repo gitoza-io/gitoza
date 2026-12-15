@@ -75,6 +75,24 @@ describe("escapeWikiLinkPipesForGfm", () => {
     );
   });
 
+  it("leaves single-backtick inline code unchanged", () => {
+    expect(escapeWikiLinkPipesForGfm("Do not put `[[id|label]]`")).toBe(
+      "Do not put `[[id|label]]`",
+    );
+  });
+
+  it("leaves double-backtick inline code unchanged", () => {
+    expect(escapeWikiLinkPipesForGfm("Do not put ``[[id|label]]``")).toBe(
+      "Do not put ``[[id|label]]``",
+    );
+  });
+
+  it("still escapes prose wiki links next to inline code", () => {
+    expect(
+      escapeWikiLinkPipesForGfm("See [[T-1|X]] and `[[id|label]]`"),
+    ).toBe("See [[T-1\\|X]] and `[[id|label]]`");
+  });
+
   it("returns empty for nullish", () => {
     expect(escapeWikiLinkPipesForGfm(null)).toBe("");
     expect(escapeWikiLinkPipesForGfm("")).toBe("");

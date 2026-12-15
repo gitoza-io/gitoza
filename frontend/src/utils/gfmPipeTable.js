@@ -4,6 +4,7 @@
  */
 
 import { consumeFencedCodeBlock } from "./markdownFencedCode";
+import { mapLineOutsideInlineCode } from "./markdownInlineCode";
 import { WIKI_LINK_RE } from "./ticketLinks";
 
 const WIKI_SENTINEL = (i) => `\u0000WIKI${i}\u0000`;
@@ -166,17 +167,22 @@ function escapePipesInWikiMatch(match) {
 
 /**
  * Escape `|` inside `[[…]]` on one non-fence line for marked/GFM table parse.
+ * Inline code spans (`…`, `` … ``) are left unchanged so handbook examples
+ * like `` `[[id|label]]` `` are not rewritten on Normal-mode mount.
  * @param {string} line
  * @returns {string}
  */
 function escapeWikiLinkPipesOnLine(line) {
-  return String(line).replace(new RegExp(WIKI_LINK_RE.source, "g"), escapePipesInWikiMatch);
+  const escapeProse = (prose) =>
+    String(prose).replace(new RegExp(WIKI_LINK_RE.source, "g"), escapePipesInWikiMatch);
+  return mapLineOutsideInlineCode(line, escapeProse);
 }
 
 /**
  * Prepare markdown for TipTap/marked: escape `|` inside wikilinks so GFM
- * tables do not split cells. Fenced code blocks are left unchanged.
- * Does not rewrite on-disk storage by itself — call only before parse.
+ * tables do not split cells. Fenced code blocks and inline code spans are
+ * left unchanged. Does not rewrite on-disk storage by itself — call only
+ * before parse.
  * @param {string | null | undefined} md
  * @returns {string}
  */

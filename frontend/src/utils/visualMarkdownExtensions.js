@@ -13,6 +13,7 @@ import { TaskList } from "@tiptap/extension-list/task-list";
 import { GitozaImage } from "../components/GitozaImageExtension";
 import { canonicalizeGfmPipeTablesForCompare } from "./gfmPipeTable";
 import { canonicalizeFencedCodeBlocksForCompare } from "./markdownFencedCode";
+import { canonicalizeInlineCodeSpansForCompare } from "./markdownInlineCode";
 import { unescapeTipTapMarkdown } from "./unescapeTipTapMarkdown";
 
 /**
@@ -83,8 +84,8 @@ export function createVisualMarkdownExtensions(options = {}) {
 
 /**
  * Normalize Markdown for equality checks (unescape TipTap serializer noise,
- * trim trailing whitespace per line, canonicalize fenced-code indent and GFM
- * table padding/spacing).
+ * trim trailing whitespace per line, canonicalize fenced-code indent, equivalent
+ * inline-code fence lengths, and GFM table padding/spacing).
  * @param {string | null | undefined} md
  * @returns {string}
  */
@@ -97,7 +98,9 @@ export function normalizeMarkdownForCompare(md) {
     .replace(/\n+$/g, "")
     .trim();
   return canonicalizeGfmPipeTablesForCompare(
-    canonicalizeFencedCodeBlocksForCompare(trimmed),
+    canonicalizeFencedCodeBlocksForCompare(
+      canonicalizeInlineCodeSpansForCompare(trimmed),
+    ),
   )
     .replace(/\n+$/g, "")
     .trim();

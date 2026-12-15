@@ -46,12 +46,21 @@ describe("unescapeTipTapMarkdown", () => {
     expect(unescapeTipTapMarkdown(src)).toBe(src);
   });
 
-  it("leaves inline code spans unchanged", () => {
+  it("leaves non-wiki escapes inside inline code unchanged", () => {
     expect(unescapeTipTapMarkdown("use `foo\\_bar` and snake\\_case")).toBe(
       "use `foo\\_bar` and snake_case",
     );
     expect(unescapeTipTapMarkdown("see `` `foo\\_bar` `` outside\\_ok")).toBe(
       "see `` `foo\\_bar` `` outside_ok",
+    );
+  });
+
+  it("restores wiki-link pipes inside inline code", () => {
+    expect(unescapeTipTapMarkdown("Do not put `[[id\\|label]]`")).toBe(
+      "Do not put `[[id|label]]`",
+    );
+    expect(unescapeTipTapMarkdown("Use ``[[id\\|label]]``")).toBe(
+      "Use ``[[id|label]]``",
     );
   });
 });

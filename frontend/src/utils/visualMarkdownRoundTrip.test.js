@@ -299,6 +299,56 @@ Cost is 2 * 3 and [note] plus AT&T where x < y and a ~ b.`;
     expect(out).not.toContain("[[T-1\\|Fix login]]");
   });
 
+  it("does not escape | inside inline-code wiki examples on round-trip", () => {
+    const src = "Do not put `[[id|label]]` inside a Markdown table cell.";
+    const out = roundTrip(src);
+    expect(out).toContain("`[[id|label]]`");
+    expect(out).not.toContain("[[id\\|label]]");
+    expect(normalizeMarkdownForCompare(out)).toBe(
+      normalizeMarkdownForCompare(src),
+    );
+  });
+
+  it("treats single and double backticks as equal under normalizeMarkdownForCompare", () => {
+    const single = "Source: `[[GITO-BUG001]]`";
+    const doubled = "Source: ``[[GITO-BUG001]]``";
+    const spaced = "Source: `` [[GITO-BUG001]] ``";
+    expect(normalizeMarkdownForCompare(single)).toBe(
+      normalizeMarkdownForCompare(doubled),
+    );
+    expect(normalizeMarkdownForCompare(single)).toBe(
+      normalizeMarkdownForCompare(spaced),
+    );
+  });
+
+  it("setEditable without emitUpdate does not dirty inline-code wiki examples", () => {
+    const src =
+      "Do not put `[[id|label]]` and see ``[[GITO-BUG001]]`` in the docs.";
+    const editor = createHeadlessEditor(src);
+    editors.push(editor);
+    let updateCount = 0;
+    editor.on("update", () => {
+      updateCount += 1;
+    });
+    editor.setEditable(false, false);
+    editor.setEditable(true, false);
+    expect(updateCount).toBe(0);
+    const out = persistedMarkdown(editor);
+    expect(out).not.toContain("[[id\\|label]]");
+    expect(normalizeMarkdownForCompare(out)).toBe(
+      normalizeMarkdownForCompare(src),
+    );
+  });
+
+  it("keeps inline-code labeled wiki links unescaped inside table cells", () => {
+    const src = `| Note | Other |
+| --- | --- |
+| Use \`[[id|label]]\` | x |`;
+    const out = normalizeMarkdownForCompare(roundTrip(src));
+    expect(out).toContain("`[[id|label]]`");
+    expect(out).not.toContain("[[id\\|label]]");
+  });
+
   it("insertContent markdown paste path keeps GFM table (no wipe)", () => {
     const table = `| Col A | Col B |
 | --- | --- |
