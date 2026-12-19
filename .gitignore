@@ -24,6 +24,7 @@ logs/
 .env
 .env.*
 !.env.example
+!frontend/.env.e2e
 
 # Cursor (local agent/debug; plans removed from repo on open-source cleanup)
 .cursor/
@@ -31,6 +32,10 @@ logs/
 # E2E artifacts
 test-results/
 frontend/test-results/
+playwright-report/
+frontend/playwright-report/
+blob-report/
+frontend/blob-report/
 
 # Coverage & misc tooling
 coverage/

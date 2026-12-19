@@ -33,10 +33,10 @@ describe("formStateToChips", () => {
       CASE_SEARCH_KEYS,
     );
     expect(chips).toEqual([
-      { key: "tag", value: "smoke" },
-      { key: "tag", value: "regression" },
       { key: "priority", value: "high" },
       { key: "param", paramKey: "browser", value: "Chrome" },
+      { key: "tag", value: "smoke" },
+      { key: "tag", value: "regression" },
     ]);
   });
 

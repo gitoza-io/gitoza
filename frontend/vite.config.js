@@ -6,5 +6,6 @@ export default defineConfig({
   base: "./", // required for Electron file:// loading
   test: {
     environment: "node",
+    exclude: ["**/node_modules/**", "**/e2e/**"],
   },
 });

@@ -122,4 +122,18 @@ npm run tauri:dev
 
 Production build: `npm run tauri:build`.
 
+Pull requests run GitHub Actions CI (`.github/workflows/ci.yml`): frontend Vitest, Rust workspace tests, and Playwright UI smoke tests against a mocked Tauri IPC backend.
+
+```bash
+npm test --prefix frontend
+cargo test --workspace --exclude gitoza-tauri
+npm run test:e2e --prefix frontend
+```
+
+Install the Playwright browser once from `frontend/`:
+
+```bash
+npx playwright install chromium
+```
+
 Internals and architecture: `[docs/README.md](docs/README.md)`.
