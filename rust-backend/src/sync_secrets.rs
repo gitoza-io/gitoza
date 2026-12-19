@@ -239,13 +239,21 @@ mod tests {
     use std::sync::Once;
 
     static INIT_MOCK_KEYRING: Once = Once::new();
+    static KEYRING_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     fn init_mock_keyring() {
         INIT_MOCK_KEYRING.call_once(|| {
-            let _ = keyring::set_default_credential_builder(
-                keyring::mock::default_credential_builder(),
-            );
+            keyring::set_default_credential_builder(keyring::mock::default_credential_builder());
         });
+    }
+
+    async fn lock_mock_keyring() -> tokio::sync::MutexGuard<'static, ()> {
+        init_mock_keyring();
+        let guard = KEYRING_TEST_LOCK.lock().await;
+        if let Ok(entry) = keyring_entry() {
+            let _ = entry.delete_credential();
+        }
+        guard
     }
 
     fn temp_state() -> (AppState, PathBuf) {
@@ -285,7 +293,7 @@ mod tests {
 
     #[tokio::test]
     async fn save_and_load_via_keychain() {
-        init_mock_keyring();
+        let _keyring = lock_mock_keyring().await;
         let (state, _dir) = temp_state();
         let profile = sample_profile();
         save_global_s3_profile(&state, &profile).await.unwrap();
@@ -298,7 +306,7 @@ mod tests {
 
     #[tokio::test]
     async fn sync_secrets_configured_when_keychain_populated() {
-        init_mock_keyring();
+        let _keyring = lock_mock_keyring().await;
         let (state, _dir) = temp_state();
         assert!(!sync_secrets_configured(&state));
         save_global_s3_profile(&state, &sample_profile())
@@ -310,7 +318,7 @@ mod tests {
 
     #[tokio::test]
     async fn save_and_load_global_cache_round_trip() {
-        init_mock_keyring();
+        let _keyring = lock_mock_keyring().await;
         let (state, dir) = temp_state();
         let profile = sample_profile();
         let blueprint = GlobalS3Blueprint {

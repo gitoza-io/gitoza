@@ -143,14 +143,29 @@ mod tests {
         assert!(r.success, "output={}", r.output);
     }
 
+    fn hang_command() -> tokio::process::Command {
+        #[cfg(windows)]
+        {
+            // `sleep` is not a built-in Windows command; ping waits ~1s between echoes.
+            let mut cmd = tokio::process::Command::new("ping");
+            cmd.args(["-n", "30", "127.0.0.1"]);
+            cmd
+        }
+        #[cfg(not(windows))]
+        {
+            let mut cmd = tokio::process::Command::new("sleep");
+            cmd.arg("30");
+            cmd
+        }
+    }
+
     #[tokio::test]
     async fn git_run_env_timeout_returns_err_on_hang() {
-        // Same kill_on_drop + timeout pattern as network fetch; use `sleep` so the
-        // test does not depend on a remote.
-        let mut cmd = tokio::process::Command::new("sleep");
-        cmd.arg("30");
+        // Same kill_on_drop + timeout pattern as network fetch; hang a subprocess so
+        // the test does not depend on a remote.
+        let mut cmd = hang_command();
         cmd.kill_on_drop(true);
         let err = tokio::time::timeout(std::time::Duration::from_secs(1), cmd.output()).await;
-        assert!(err.is_err(), "sleep should exceed 1s timeout");
+        assert!(err.is_err(), "hang command should exceed 1s timeout");
     }
 }

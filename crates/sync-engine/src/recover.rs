@@ -166,7 +166,12 @@ mod tests {
             .unwrap();
         let head_sha = String::from_utf8_lossy(&head.stdout).trim().to_string();
         assert_eq!(head_sha, parent_sha);
-        assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "v2\n");
+        assert_eq!(
+            fs::read_to_string(repo.join("a.txt"))
+                .unwrap()
+                .replace("\r\n", "\n"),
+            "v2\n"
+        );
     }
 
     #[test]
@@ -216,6 +221,11 @@ mod tests {
         assert!(workflow.get_step().unwrap().is_none());
         assert!(!is_rebase_in_progress(&work).await.unwrap());
         assert_eq!(head_sha(&work), pre_publish);
-        assert_eq!(fs::read_to_string(work.join("f.txt")).unwrap(), "mine\n");
+        assert_eq!(
+            fs::read_to_string(work.join("f.txt"))
+                .unwrap()
+                .replace("\r\n", "\n"),
+            "mine\n"
+        );
     }
 }
