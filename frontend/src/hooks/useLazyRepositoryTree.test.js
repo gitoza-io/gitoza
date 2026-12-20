@@ -132,30 +132,29 @@ describe("useLazyRepositoryTree", () => {
   });
 
   it("reloads archive bucket in background after invalidation", async () => {
-    let callCount = 0;
-    getRepositoryTree.mockImplementation(() => {
-      callCount += 1;
-      if (callCount === 1) {
+    const archiveProject = (id, displayName, caseCount) => ({
+      directory_path: `.gitoza/test/cases/.archive/${id}.gitoza.test`,
+      name: `${id}.gitoza.test`,
+      display_name: displayName,
+      is_project: true,
+      case_count: caseCount,
+      children: [],
+    });
+    let projectListId = "old";
+    // Prefetch uses depth "full" after project load. Key off request shape, not
+    // call order, so an idle subtree fetch cannot look like the background reload.
+    getRepositoryTree.mockImplementation((opts = {}) => {
+      if (opts.depth === "full") {
+        const prefix = String(opts.folderPrefix || "");
+        const id = prefix.includes("/new.gitoza.test") ? "new" : "old";
         return Promise.resolve([
-          {
-            directory_path: ".gitoza/test/cases/.archive/old.gitoza.test",
-            name: "old.gitoza.test",
-            display_name: "old",
-            is_project: true,
-            case_count: 1,
-            children: [],
-          },
+          archiveProject(id, id, id === "new" ? 3 : 1),
         ]);
       }
       return Promise.resolve([
-        {
-          directory_path: ".gitoza/test/cases/.archive/new.gitoza.test",
-          name: "new.gitoza.test",
-          display_name: "new",
-          is_project: true,
-          case_count: 3,
-          children: [],
-        },
+        projectListId === "new"
+          ? archiveProject("new", "new", 3)
+          : archiveProject("old", "old", 1),
       ]);
     });
 
@@ -163,6 +162,7 @@ describe("useLazyRepositoryTree", () => {
 
     await act(async () => {
       await h.current.loadProjectNodes(null);
+      await new Promise((r) => setTimeout(r, 0));
     });
 
     expect(h.current.repositoryTree[0].display_name).toBe("old");
@@ -174,6 +174,7 @@ describe("useLazyRepositoryTree", () => {
     expect(h.current.isArchiveBucketDirty()).toBe(true);
     expect(h.current.repositoryTree).toHaveLength(1);
 
+    projectListId = "new";
     await act(async () => {
       await h.current.reloadArchiveProjectNodesInBackground();
     });
