@@ -122,7 +122,7 @@ npm run tauri:dev
 
 Production build: `npm run tauri:build`.
 
-Pull requests run GitHub Actions CI (`.github/workflows/ci.yml`): frontend Vitest, Rust workspace tests, and Playwright UI smoke tests against a mocked Tauri IPC backend.
+Pull requests run GitHub Actions CI (`.github/workflows/ci.yml`): frontend Vitest and Playwright UI smoke tests on Ubuntu, plus Rust workspace tests on Ubuntu and Windows. Playwright uses a mocked Tauri IPC backend.
 
 ```bash
 npm test --prefix frontend

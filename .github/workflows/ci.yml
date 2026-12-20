@@ -58,6 +58,24 @@ jobs:
       - name: Run workspace tests
         run: cargo test --workspace --exclude gitoza-tauri
 
+  rust-unit-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify Git
+        run: git --version
+
+      - name: Run workspace tests
+        run: cargo test --workspace --exclude gitoza-tauri
+
   e2e-ui:
     runs-on: ubuntu-latest
     steps:
