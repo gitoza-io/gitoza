@@ -53,7 +53,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config git
+        # libdbus-1-dev: Linux keyring (sync-secret-service) compiles libdbus-sys via pkg-config.
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config git libdbus-1-dev
 
       - name: Run workspace tests
         run: cargo test --workspace --exclude gitoza-tauri
