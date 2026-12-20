@@ -346,10 +346,15 @@ mod tests {
 
         let cfg = crate::project_sync_config::ProjectSyncConfig {
             provider_type: "local_path".to_string(),
-            local_assets_path: Some(local_assets.to_string_lossy().into_owned()),
             ..Default::default()
         };
         crate::project_sync_config::save_project_sync_config(&repo_path, &cfg).unwrap();
+        crate::local_sync_paths::save_local_assets_path(
+            &state,
+            repo,
+            &local_assets.to_string_lossy(),
+        )
+        .unwrap();
 
         let segs = split_body_for_pdf(
             &state,
@@ -373,17 +378,19 @@ mod tests {
         let repo_path = _dir.path().join("repos").join(repo);
         std::fs::create_dir_all(repo_path.join(".gitoza")).unwrap();
 
+        let empty_assets = _dir.path().join("empty_assets");
+        std::fs::create_dir_all(&empty_assets).unwrap();
         let cfg = crate::project_sync_config::ProjectSyncConfig {
             provider_type: "local_path".to_string(),
-            local_assets_path: Some(
-                _dir.path()
-                    .join("empty_assets")
-                    .to_string_lossy()
-                    .into_owned(),
-            ),
             ..Default::default()
         };
         crate::project_sync_config::save_project_sync_config(&repo_path, &cfg).unwrap();
+        crate::local_sync_paths::save_local_assets_path(
+            &state,
+            repo,
+            &empty_assets.to_string_lossy(),
+        )
+        .unwrap();
 
         let segs = split_body_for_pdf(
             &state,

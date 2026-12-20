@@ -10,7 +10,20 @@ This document summarizes the frontend structure and **reusable building blocks**
 - **Build:** Vite
 - **Styling:** Tailwind CSS
 - **Entry:** `main.jsx` → `App.jsx`
-- **API:** `services/api.js` (all backend calls); `services/wsRefresh.js` (WebSocket for refresh)
+- **API:** `services/api.js` (all backend calls); `services/wsRefresh.js` (Tauri event refresh)
+- **Unit tests:** `npm test` (Vitest)
+- **UI smoke tests:** `npm run test:e2e` (Playwright + mocked Tauri IPC). Dev server: `npm run dev:e2e`.
+
+### Playwright e2e
+
+Playwright drives Chromium against Vite in e2e mode (`VITE_E2E=1`). `main.jsx` installs an in-memory mock of Tauri `invoke()` before the app boots. Production `api.js` is unchanged.
+
+Scenario is chosen with `window.__GITOZA_E2E_SCENARIO__` (`agb-pending`, `empty`, `workspace`, `pending-sync`). Unknown IPC commands fail the mock so missing coverage is obvious.
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
 
 ---
 

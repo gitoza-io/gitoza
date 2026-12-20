@@ -116,10 +116,10 @@ describe("FolderTreeRow select vs expand", () => {
     expect(onSelectFolder).not.toHaveBeenCalled();
   });
 
-  it("row wrapper does not expose aria-expanded", () => {
+  it("row wrapper exposes aria-expanded for the folder toggle", () => {
     renderRow();
     const rowButton = container.querySelector('[role="button"][tabindex="0"]');
-    expect(rowButton.hasAttribute("aria-expanded")).toBe(false);
+    expect(rowButton.getAttribute("aria-expanded")).toBe("false");
     const expandButton = container.querySelector('button[aria-expanded="false"]');
     expect(expandButton).not.toBeNull();
   });

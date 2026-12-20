@@ -11,6 +11,7 @@ Curated docs for contributors and operators. Day-to-day product behavior lives i
 | [arch/update/README.md](arch/update/README.md) | Desktop updater checks and install |
 | [arch/release_build/README.md](arch/release_build/README.md) | GitHub Actions → Cloudflare R2 release pipeline |
 | [arch/release_build/WEBHOOK.md](arch/release_build/WEBHOOK.md) | Release registration webhook contract |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Pull-request CI: Vitest and Playwright UI smoke on Ubuntu; Cargo tests on Ubuntu and Windows |
 
 Also useful next to the code:
 

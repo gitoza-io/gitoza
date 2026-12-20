@@ -12081,7 +12081,7 @@ VALUES (?1, ?2, ?3, 'C1', '', '2020-01-01T00:00:00Z', 'Case A')
         .expect("discard");
 
         let mod_body = fs::read_to_string(repo_path.join(mod_rel)).unwrap();
-        assert_eq!(mod_body, "title: original\n");
+        assert_eq!(mod_body.replace("\r\n", "\n"), "title: original\n");
         assert!(!repo_path.join(add_rel).exists());
 
         let staged = git_cached_name_status_changes(&repo_path).await.unwrap();

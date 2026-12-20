@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 
 use anyhow::{anyhow, Result};
 use typst::foundations::{Array, Dict, IntoValue, Value};
@@ -11,6 +12,17 @@ use crate::models::{
     ExportTocCase, ExportTocNode, TestCase, TestCaseTag, TestRunPdfCase, TestRunPdfRun,
 };
 use crate::AppState;
+
+/// Typst package cache (`@preview/cmarker`) is not safe for concurrent first-time
+/// downloads. Parallel PDF compiles can unpack into the same directory and fail
+/// with a missing file — more often on fresh Windows runners.
+static TYPST_PDF_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_typst_pdf() -> MutexGuard<'static, ()> {
+    TYPST_PDF_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 const TEST_CASE_TEMPLATE: &str = include_str!("../templates/test_case_export.typ");
 const TEST_RUN_TEMPLATE: &str = include_str!("../templates/test_run_export.typ");
@@ -70,6 +82,9 @@ async fn generate_pdf_result(
     cases: Vec<TestCase>,
     toc: Vec<ExportTocNode>,
 ) -> Result<Vec<u8>> {
+    let inputs = build_typst_inputs(state, repo_slug, repo_path, &cases, &toc).await;
+    let _guard = lock_typst_pdf();
+
     let engine = TypstEngine::builder()
         .main_file(TEST_CASE_TEMPLATE)
         .search_fonts_with(TypstKitFontOptions::default())
@@ -77,9 +92,7 @@ async fn generate_pdf_result(
         .with_file_system_resolver(state.config_dir.as_path())
         .build();
 
-    let warned = engine.compile_with_input::<_, PagedDocument>(
-        build_typst_inputs(state, repo_slug, repo_path, &cases, &toc).await,
-    );
+    let warned = engine.compile_with_input::<_, PagedDocument>(inputs);
     let document = warned
         .output
         .map_err(|err| anyhow!("typst compile error: {err:?}"))?;
@@ -94,6 +107,9 @@ async fn generate_run_pdf_result(
     repo_path: Option<&Path>,
     runs: Vec<TestRunPdfRun>,
 ) -> Result<Vec<u8>> {
+    let inputs = build_run_typst_inputs(state, repo_slug, repo_path, &runs).await;
+    let _guard = lock_typst_pdf();
+
     let engine = TypstEngine::builder()
         .main_file(TEST_RUN_TEMPLATE)
         .search_fonts_with(TypstKitFontOptions::default())
@@ -101,9 +117,7 @@ async fn generate_run_pdf_result(
         .with_file_system_resolver(state.config_dir.as_path())
         .build();
 
-    let warned = engine.compile_with_input::<_, PagedDocument>(
-        build_run_typst_inputs(state, repo_slug, repo_path, &runs).await,
-    );
+    let warned = engine.compile_with_input::<_, PagedDocument>(inputs);
     let document = warned
         .output
         .map_err(|err| anyhow!("typst compile error: {err:?}"))?;
@@ -478,7 +492,9 @@ This test verifies advanced selection behavior in the Test Repository tree.
             .to_string(),
         };
 
-        let pdf = generate_pdf(&state, "demo_project", None, case).await;
+        let pdf = generate_pdf_result(&state, "demo_project", None, vec![case], Vec::new())
+            .await
+            .expect("case PDF generation should succeed");
         assert!(!pdf.is_empty(), "PDF output should not be empty");
         assert!(
             pdf.starts_with(b"%PDF-"),
@@ -546,7 +562,9 @@ This test verifies advanced selection behavior in the Test Repository tree.
             cases: vec![],
         }];
 
-        let pdf = generate_pdf_for_cases(&state, "demo_project", None, cases, toc).await;
+        let pdf = generate_pdf_result(&state, "demo_project", None, cases, toc)
+            .await
+            .expect("hierarchical TOC PDF generation should succeed");
         assert!(!pdf.is_empty(), "PDF output should not be empty");
         assert!(
             pdf.starts_with(b"%PDF-"),
@@ -583,7 +601,9 @@ This test verifies advanced selection behavior in the Test Repository tree.
             }],
         };
 
-        let pdf = generate_pdf_for_runs(&state, "demo_project", None, vec![run]).await;
+        let pdf = generate_run_pdf_result(&state, "demo_project", None, vec![run])
+            .await
+            .expect("run PDF generation should succeed");
         assert!(!pdf.is_empty(), "PDF output should not be empty");
         assert!(
             pdf.starts_with(b"%PDF-"),

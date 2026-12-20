@@ -65,7 +65,9 @@ describe("buildRunSummaryRollup", () => {
       skipped: 0,
       pending: 0,
     });
-    const smokeSuite = project.children.find((c) => c.displayName === "smoke");
+    const loginSuite = project.children.find((c) => c.displayName === "login");
+    expect(loginSuite).toBeDefined();
+    const smokeSuite = loginSuite.children.find((c) => c.displayName === "smoke");
     expect(smokeSuite).toBeDefined();
     expect(smokeSuite.stats).toEqual({
       totalCases: 2,
