@@ -4,6 +4,46 @@
 
 import { assigneeMatchKey } from "../constants/assignee";
 
+/** Built-in frontmatter / identity keys that cannot be used as custom fields. */
+export const RESERVED_CUSTOM_FIELD_KEYS = new Set(
+  [
+    "title",
+    "tags",
+    "type",
+    "status",
+    "priority",
+    "approve_status",
+    "approved_by",
+    "approved_at",
+    "requirement_ids",
+    "requirement_id",
+    "assigned_to",
+    "reporter",
+    "sprint",
+    "release",
+    "parent",
+    "ticket_id",
+    "release_id",
+    "name",
+    "project",
+    "automated",
+    "params",
+    "comments",
+    "updated_at",
+    "updated_by",
+    "archived_at",
+    "archived_reason",
+    "case_id",
+  ].map((k) => k.toLowerCase()),
+);
+
+export function isReservedCustomFieldKey(key) {
+  const lower = String(key ?? "")
+    .trim()
+    .toLowerCase();
+  return !lower || RESERVED_CUSTOM_FIELD_KEYS.has(lower);
+}
+
 /**
  * Collect distinct tags from loaded case rows (case-insensitive dedupe, sorted).
  * @param {Array<{ tags?: string[] }>} cases

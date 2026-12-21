@@ -63,4 +63,26 @@ describe("ParamKeyValueComposer", () => {
 
     expect(onConfirm).toHaveBeenCalledWith({ key: "browser", value: "Chrome" });
   });
+
+  it("rejects a reserved custom-field key", () => {
+    const onConfirm = vi.fn();
+    renderComposer({
+      paramKeys: ["browser"],
+      paramValuesByKey: { browser: ["Chrome"] },
+      onConfirm,
+      onCancel: () => {},
+    });
+
+    const inputs = container.querySelectorAll("input");
+    setInputValue(inputs[0], "status");
+    setInputValue(inputs[1], "open");
+
+    const confirmBtn = container.querySelector('button[aria-label="Confirm custom field"]');
+    act(() => {
+      confirmBtn.click();
+    });
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Key is reserved");
+  });
 });

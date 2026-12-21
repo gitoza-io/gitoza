@@ -13,7 +13,7 @@ import {
   MetadataFieldRead,
   MetadataInlineEditChip,
 } from "./MetadataField";
-import { paramValuesForKey } from "../utils/caseFilters";
+import { isReservedCustomFieldKey, paramValuesForKey } from "../utils/caseFilters";
 
 const FIELD_VALUE_INPUT_CLS = `${METADATA_EDIT_INPUT_CLS} ${METADATA_EDIT_INPUT_DEFAULT_CLS}`;
 const FIELD_COMBOBOX_CLS =
@@ -373,6 +373,10 @@ export function CustomFieldsEditStrip({
 
   const handleConfirmDraft = useCallback(
     ({ key, value: val }) => {
+      if (isReservedCustomFieldKey(key)) {
+        setDuplicateKeyError("Key is reserved");
+        return;
+      }
       if (isDuplicateKey(key)) {
         setDuplicateKeyError("Key already used");
         return;

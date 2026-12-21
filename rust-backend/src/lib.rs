@@ -1640,7 +1640,37 @@ pub(crate) fn remove_comment_at_index(
     Ok(())
 }
 
-/// Parse `params` front matter (flat string key-value map only).
+fn yaml_scalar_to_custom_field_value(v: &serde_yaml::Value) -> Option<String> {
+    let value = match v {
+        serde_yaml::Value::String(s) => s.trim().to_string(),
+        serde_yaml::Value::Number(n) => n.to_string(),
+        serde_yaml::Value::Bool(b) => b.to_string(),
+        _ => return None,
+    };
+    if value.is_empty() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn is_custom_field_scalar_value(v: &serde_yaml::Value) -> bool {
+    matches!(
+        v,
+        serde_yaml::Value::String(_) | serde_yaml::Value::Number(_) | serde_yaml::Value::Bool(_)
+    )
+}
+
+/// Built-in frontmatter names cannot be used as custom-field keys.
+pub(crate) fn is_reserved_custom_field_key(key: &str) -> bool {
+    let lower = key.trim().to_lowercase();
+    if lower.is_empty() {
+        return true;
+    }
+    lower == "case_id" || is_managed_front_matter_key(&lower)
+}
+
+/// Parse legacy nested `params` front matter (flat string key-value map only).
 pub(crate) fn parse_params_from_yaml_value(v: &serde_yaml::Value) -> BTreeMap<String, String> {
     let mapping = match v {
         serde_yaml::Value::Mapping(m) => m,
@@ -1652,21 +1682,64 @@ pub(crate) fn parse_params_from_yaml_value(v: &serde_yaml::Value) -> BTreeMap<St
             serde_yaml::Value::String(s) => s.trim().to_string(),
             _ => continue,
         };
-        if key.is_empty() {
+        if key.is_empty() || is_reserved_custom_field_key(&key) {
             continue;
         }
-        let value = match val {
-            serde_yaml::Value::String(s) => s.trim().to_string(),
-            serde_yaml::Value::Number(n) => n.to_string(),
-            serde_yaml::Value::Bool(b) => b.to_string(),
-            _ => continue,
+        let Some(value) = yaml_scalar_to_custom_field_value(val) else {
+            continue;
         };
-        if value.is_empty() {
-            continue;
-        }
         out.insert(key, value);
     }
     out
+}
+
+/// Dual-read custom fields from a case/ticket frontmatter mapping.
+/// Top-level scalar keys win over the legacy nested `params:` map.
+pub(crate) fn parse_custom_fields_from_front_matter(
+    map: &serde_yaml::Mapping,
+) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (k, val) in map {
+        let Some(raw_key) = k.as_str() else {
+            continue;
+        };
+        let key = raw_key.trim();
+        if is_reserved_custom_field_key(key) {
+            continue;
+        }
+        let Some(value) = yaml_scalar_to_custom_field_value(val) else {
+            continue;
+        };
+        out.insert(key.to_string(), value);
+    }
+
+    let existing_lower: HashSet<String> = out.keys().map(|k| k.to_lowercase()).collect();
+    if let Some((_, nested)) = map.iter().find(|(k, _)| {
+        k.as_str()
+            .map(|s| s.eq_ignore_ascii_case("params"))
+            .unwrap_or(false)
+    }) {
+        for (k, v) in parse_params_from_yaml_value(nested) {
+            if existing_lower.contains(&k.to_lowercase()) {
+                continue;
+            }
+            out.insert(k, v);
+        }
+    }
+
+    normalize_params_for_storage(out)
+}
+
+pub(crate) fn disk_has_legacy_params(raw: &str) -> bool {
+    parse_front_matter_mapping(raw)
+        .map(|m| {
+            m.keys().any(|k| {
+                k.as_str()
+                    .map(|s| s.eq_ignore_ascii_case("params"))
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
 }
 
 pub(crate) fn normalize_params_for_storage(
@@ -1676,12 +1749,22 @@ pub(crate) fn normalize_params_for_storage(
     for (k, v) in params {
         let key = k.trim().to_string();
         let val = v.trim().to_string();
-        if key.is_empty() || val.is_empty() {
+        if key.is_empty() || val.is_empty() || is_reserved_custom_field_key(&key) {
             continue;
         }
         out.insert(key, val);
     }
     out
+}
+
+/// Insert custom fields as top-level YAML keys in sorted order.
+pub(crate) fn insert_custom_fields_into_fm(
+    fm: &mut IndexMap<String, serde_yaml::Value>,
+    params: &BTreeMap<String, String>,
+) {
+    for (k, v) in normalize_params_for_storage(params.clone()) {
+        fm.insert(k, serde_yaml::Value::String(v));
+    }
 }
 
 /// Emit params in sorted key order (`BTreeMap` iteration).
@@ -1771,9 +1854,7 @@ pub(crate) fn case_detail_to_front_matter(
     if d.automated {
         fm.insert("automated".to_string(), serde_yaml::Value::Bool(true));
     }
-    if !d.params.is_empty() {
-        fm.insert("params".to_string(), params_to_yaml_value(&d.params));
-    }
+    insert_custom_fields_into_fm(&mut fm, &d.params);
     insert_comments_into_fm(&mut fm, &d.comments);
     fm
 }
@@ -1808,9 +1889,9 @@ pub(crate) fn read_full_yaml(path: &Path) -> Result<Option<models::YamlCaseDetai
         _ => return Ok(None),
     };
     let mut lower = BTreeMap::<String, serde_yaml::Value>::new();
-    for (k, v) in map {
+    for (k, v) in &map {
         if let serde_yaml::Value::String(s) = k {
-            lower.insert(s.to_lowercase(), v);
+            lower.insert(s.to_lowercase(), v.clone());
         }
     }
     let tags = match lower.get("tags") {
@@ -1840,11 +1921,7 @@ pub(crate) fn read_full_yaml(path: &Path) -> Result<Option<models::YamlCaseDetai
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "active".to_string());
 
-    let params = lower
-        .get("params")
-        .map(parse_params_from_yaml_value)
-        .map(normalize_params_for_storage)
-        .unwrap_or_default();
+    let params = parse_custom_fields_from_front_matter(&map);
 
     Ok(Some(models::YamlCaseDetail {
         case_id: path
@@ -1926,9 +2003,9 @@ pub(crate) fn parse_full_yaml_content_for_api(
         _ => return None,
     };
     let mut lower = BTreeMap::<String, serde_yaml::Value>::new();
-    for (k, v) in map {
+    for (k, v) in &map {
         if let serde_yaml::Value::String(s) = k {
-            lower.insert(s.to_lowercase(), v);
+            lower.insert(s.to_lowercase(), v.clone());
         }
     }
 
@@ -1967,11 +2044,7 @@ pub(crate) fn parse_full_yaml_content_for_api(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| default_case_id.to_string());
 
-    let params = lower
-        .get("params")
-        .map(parse_params_from_yaml_value)
-        .map(normalize_params_for_storage)
-        .unwrap_or_default();
+    let params = parse_custom_fields_from_front_matter(&map);
 
     Some(models::YamlCaseDetail {
         case_id,
@@ -2029,8 +2102,9 @@ pub(crate) fn tags_json_for_run_case_db(tags: &[String]) -> String {
 
 /// Keys the app owns in case/ticket/wiki/release front matter.
 /// Order is the **canonical emit order** on every write.
-/// Unknown keys (e.g. AI-only) are preserved after managed keys; managed keys absent
-/// from `desired` are dropped (e.g. omit `automated` when false).
+/// Unknown keys (e.g. AI-only) are preserved after managed keys on wiki/release writes;
+/// managed keys absent from `desired` are dropped (e.g. omit `automated` when false).
+/// `params` stays managed so leftover nested maps are dropped on rewrite.
 const MANAGED_FRONT_MATTER_KEYS: &[&str] = &[
     "title",
     "tags",
@@ -2163,6 +2237,109 @@ pub(crate) fn merge_front_matter_canonical_order(
     out
 }
 
+/// Merge case/ticket front matter: custom fields are app-owned top-level keys.
+/// Scalar unknown keys missing from `desired` are dropped. Non-scalar leftovers stay.
+pub(crate) fn merge_case_ticket_front_matter(
+    existing: serde_yaml::Mapping,
+    desired: &IndexMap<String, serde_yaml::Value>,
+) -> serde_yaml::Mapping {
+    let desired_lower: HashMap<String, (&String, &serde_yaml::Value)> = desired
+        .iter()
+        .map(|(k, v)| (k.to_lowercase(), (k, v)))
+        .collect();
+
+    let mut leftovers: Vec<(serde_yaml::Value, serde_yaml::Value)> = Vec::new();
+    for (k, v) in existing {
+        let Some(key_str) = k.as_str() else {
+            leftovers.push((k, v));
+            continue;
+        };
+        if is_managed_front_matter_key(key_str) || key_str.eq_ignore_ascii_case("case_id") {
+            continue;
+        }
+        if is_custom_field_scalar_value(&v) {
+            continue;
+        }
+        leftovers.push((k, v));
+    }
+
+    let mut custom_fields: Vec<(String, serde_yaml::Value)> = desired
+        .iter()
+        .filter(|(k, v)| !is_reserved_custom_field_key(k) && is_custom_field_scalar_value(v))
+        .map(|(k, v)| {
+            let value = match v {
+                serde_yaml::Value::String(s) => serde_yaml::Value::String(s.clone()),
+                other => serde_yaml::Value::String(
+                    yaml_scalar_to_custom_field_value(other).unwrap_or_default(),
+                ),
+            };
+            (k.clone(), value)
+        })
+        .filter(|(_, v)| v.as_str().map(|s| !s.is_empty()).unwrap_or(false))
+        .collect();
+    custom_fields.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut out = serde_yaml::Mapping::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut custom_emitted = false;
+
+    let emit_custom_fields = |out: &mut serde_yaml::Mapping,
+                              seen: &mut HashSet<String>,
+                              custom_fields: &[(String, serde_yaml::Value)]| {
+        for (k, v) in custom_fields {
+            let lower = k.to_lowercase();
+            if seen.contains(&lower) {
+                continue;
+            }
+            out.insert(serde_yaml::Value::String(k.clone()), v.clone());
+            seen.insert(lower);
+        }
+    };
+
+    for canon in MANAGED_FRONT_MATTER_KEYS {
+        if *canon == "comments" && !custom_emitted {
+            emit_custom_fields(&mut out, &mut seen, &custom_fields);
+            custom_emitted = true;
+        }
+        let lower = (*canon).to_string();
+        if *canon == "params" {
+            seen.insert(lower);
+            continue;
+        }
+        if let Some((spell, v)) = desired_lower.get(&lower) {
+            out.insert(
+                serde_yaml::Value::String((*spell).clone()),
+                (*v).clone(),
+            );
+            seen.insert(lower);
+        }
+    }
+    if !custom_emitted {
+        emit_custom_fields(&mut out, &mut seen, &custom_fields);
+    }
+
+    for (k, v) in leftovers {
+        let lower = match k.as_str() {
+            Some(s) => s.to_lowercase(),
+            None => {
+                out.insert(k, v);
+                continue;
+            }
+        };
+        if seen.contains(&lower) {
+            continue;
+        }
+        if let Some((_, dv)) = desired_lower.get(&lower) {
+            out.insert(k, (*dv).clone());
+        } else {
+            out.insert(k, v);
+        }
+        seen.insert(lower);
+    }
+
+    out
+}
+
 fn format_yaml_document(yaml_header: &str, body: &str) -> String {
     if body.trim().is_empty() {
         format!("---\n{yaml_header}---\n\n")
@@ -2190,6 +2367,16 @@ pub(crate) fn write_full_yaml(
 ) -> Result<()> {
     let mapping =
         merge_front_matter_canonical_order(serde_yaml::Mapping::new(), front_matter);
+    write_full_yaml_from_mapping(path, &mapping, body)
+}
+
+/// Create/fallback write for cases and tickets with flat custom-field keys.
+pub(crate) fn write_case_ticket_yaml(
+    path: &Path,
+    front_matter: &IndexMap<String, serde_yaml::Value>,
+    body: &str,
+) -> Result<()> {
+    let mapping = merge_case_ticket_front_matter(serde_yaml::Mapping::new(), front_matter);
     write_full_yaml_from_mapping(path, &mapping, body)
 }
 
@@ -2239,6 +2426,26 @@ pub(crate) fn write_yaml_update_preserving_order(
     write_full_yaml(path, desired, body)
 }
 
+/// Case/ticket update: body-only splice when FM unchanged; else own custom fields.
+pub(crate) fn write_case_ticket_update_preserving_order(
+    path: &Path,
+    existing_raw: &str,
+    desired: &IndexMap<String, serde_yaml::Value>,
+    body: &str,
+    front_matter_unchanged: bool,
+) -> Result<()> {
+    if front_matter_unchanged && !disk_has_legacy_params(existing_raw) {
+        if rewrite_yaml_body_preserving_front_matter(path, existing_raw, body).is_ok() {
+            return Ok(());
+        }
+    }
+    if let Some(existing) = parse_front_matter_mapping(existing_raw) {
+        let merged = merge_case_ticket_front_matter(existing, desired);
+        return write_full_yaml_from_mapping(path, &merged, body);
+    }
+    write_case_ticket_yaml(path, desired, body)
+}
+
 /// Convenience: preserve on-disk order when rewriting an existing document.
 pub(crate) fn write_yaml_from_existing_raw(
     path: &Path,
@@ -2249,6 +2456,18 @@ pub(crate) fn write_yaml_from_existing_raw(
     let desired = reconcile_desired_front_matter_with_disk(existing_raw, desired);
     let fm_unchanged = front_matter_matches_desired(existing_raw, &desired);
     write_yaml_update_preserving_order(path, existing_raw, &desired, body, fm_unchanged)
+}
+
+/// Convenience rewrite for cases/tickets: flatten custom fields and drop nested `params:`.
+pub(crate) fn write_case_ticket_from_existing_raw(
+    path: &Path,
+    existing_raw: &str,
+    desired: &IndexMap<String, serde_yaml::Value>,
+    body: &str,
+) -> Result<()> {
+    let desired = reconcile_desired_front_matter_with_disk(existing_raw, desired);
+    let fm_unchanged = case_ticket_front_matter_matches_desired(existing_raw, &desired);
+    write_case_ticket_update_preserving_order(path, existing_raw, &desired, body, fm_unchanged)
 }
 
 /// When desired values equal disk ignore-case, keep disk spelling (strings / tag lists).
@@ -2327,6 +2546,42 @@ pub(crate) fn front_matter_matches_desired(
         return false;
     };
     let merged = merge_front_matter_canonical_order(existing.clone(), desired);
+    if merged.len() != existing.len() {
+        return false;
+    }
+    let mut existing_by_lower: HashMap<String, &serde_yaml::Value> = HashMap::new();
+    for (k, v) in &existing {
+        let lower = match k {
+            serde_yaml::Value::String(s) => s.to_lowercase(),
+            _ => continue,
+        };
+        existing_by_lower.insert(lower, v);
+    }
+    for (k, v) in &merged {
+        let lower = match k {
+            serde_yaml::Value::String(s) => s.to_lowercase(),
+            _ => return false,
+        };
+        match existing_by_lower.get(&lower) {
+            Some(ev) if *ev == v => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Compare desired case/ticket FM to disk. Nested `params:` always requires a rewrite.
+pub(crate) fn case_ticket_front_matter_matches_desired(
+    existing_raw: &str,
+    desired: &IndexMap<String, serde_yaml::Value>,
+) -> bool {
+    if disk_has_legacy_params(existing_raw) {
+        return false;
+    }
+    let Some(existing) = parse_front_matter_mapping(existing_raw) else {
+        return false;
+    };
+    let merged = merge_case_ticket_front_matter(existing.clone(), desired);
     if merged.len() != existing.len() {
         return false;
     }
@@ -8315,10 +8570,212 @@ mod tests {
         };
 
         let fm = case_detail_to_front_matter(&detail);
-        write_full_yaml(&file, &fm, "Body").unwrap();
+        write_case_ticket_yaml(&file, &fm, "Body").unwrap();
+
+        let raw = fs::read_to_string(&file).unwrap();
+        assert!(raw.contains("browser: Chrome"));
+        assert!(raw.contains("environment: staging"));
+        assert!(!raw.contains("params:"));
 
         let parsed = read_full_yaml(&file).unwrap().unwrap();
         assert_eq!(parsed.params, params);
+    }
+
+    #[test]
+    fn read_full_yaml_dual_reads_legacy_and_flat_custom_fields() {
+        let dir = temp_dir("yaml_custom_fields_dual_read");
+
+        let legacy = dir.join("legacy.md");
+        fs::write(
+            &legacy,
+            "---\ntitle: Legacy\nparams:\n  Browser: Chrome\n  environment: staging\n---\n\nBody\n",
+        )
+        .unwrap();
+        let parsed = read_full_yaml(&legacy).unwrap().unwrap();
+        assert_eq!(parsed.params.get("Browser").map(String::as_str), Some("Chrome"));
+        assert_eq!(
+            parsed.params.get("environment").map(String::as_str),
+            Some("staging")
+        );
+
+        let flat = dir.join("flat.md");
+        fs::write(
+            &flat,
+            "---\ntitle: Flat\nBrowser: Firefox\nenvironment: prod\nstatus: draft\n---\n\nBody\n",
+        )
+        .unwrap();
+        let parsed = read_full_yaml(&flat).unwrap().unwrap();
+        assert_eq!(parsed.params.get("Browser").map(String::as_str), Some("Firefox"));
+        assert_eq!(parsed.status.as_deref(), Some("draft"));
+        assert!(!parsed.params.contains_key("status"));
+
+        let mixed = dir.join("mixed.md");
+        fs::write(
+            &mixed,
+            "---\ntitle: Mixed\nbrowser: Edge\nparams:\n  browser: Chrome\n  env: staging\nai_blob:\n  nested: true\n---\n\nBody\n",
+        )
+        .unwrap();
+        let parsed = read_full_yaml(&mixed).unwrap().unwrap();
+        assert_eq!(parsed.params.get("browser").map(String::as_str), Some("Edge"));
+        assert_eq!(parsed.params.get("env").map(String::as_str), Some("staging"));
+        assert!(!parsed.params.contains_key("ai_blob"));
+    }
+
+    #[test]
+    fn case_ticket_rewrite_flattens_legacy_params_and_can_remove_fields() {
+        let dir = temp_dir("yaml_custom_fields_rewrite");
+        let file = dir.join("case.md");
+        let raw = "---\ntitle: Hello\nstatus: active\npriority: medium\napprove_status: draft\nparams:\n  browser: Chrome\n  env: staging\nai_blob:\n  nested: true\n---\n\nBody\n";
+        fs::write(&file, raw).unwrap();
+
+        let parsed = read_full_yaml(&file).unwrap().unwrap();
+        let mut detail = parsed.clone();
+        detail.params.remove("env");
+        let fm = case_detail_to_front_matter(&detail);
+        write_case_ticket_from_existing_raw(&file, raw, &fm, "Body").unwrap();
+
+        let after = fs::read_to_string(&file).unwrap();
+        assert!(after.contains("browser: Chrome"));
+        assert!(!after.contains("params:"));
+        assert!(!after.contains("env: staging"));
+        assert!(after.contains("ai_blob:"));
+        assert!(after.contains("nested: true"));
+
+        let reparsed = read_full_yaml(&file).unwrap().unwrap();
+        assert_eq!(
+            reparsed.params.get("browser").map(String::as_str),
+            Some("Chrome")
+        );
+        assert!(!reparsed.params.contains_key("env"));
+    }
+
+    #[test]
+    fn approve_style_rewrite_keeps_custom_fields() {
+        let dir = temp_dir("yaml_approve_custom_fields");
+        let file = dir.join("case.md");
+        let raw = "---\ntitle: Hello\nstatus: active\npriority: medium\napprove_status: draft\nbrowser: Chrome\n---\n\nBody\n";
+        fs::write(&file, raw).unwrap();
+
+        let mut detail = read_full_yaml(&file).unwrap().unwrap();
+        detail.approve_status = "approved".to_string();
+        detail.approved_by = Some("tester".to_string());
+        detail.approved_at = Some("2026-12-21T00:00:00Z".to_string());
+        let fm = case_detail_to_front_matter(&detail);
+        write_case_ticket_from_existing_raw(&file, raw, &fm, "Body").unwrap();
+
+        let after = fs::read_to_string(&file).unwrap();
+        assert!(after.contains("browser: Chrome"));
+        assert!(after.contains("approve_status: approved"));
+        let parsed = read_full_yaml(&file).unwrap().unwrap();
+        assert_eq!(
+            parsed.params.get("browser").map(String::as_str),
+            Some("Chrome")
+        );
+    }
+
+    #[test]
+    fn case_ticket_write_treats_scalar_unknown_as_custom_field() {
+        let dir = temp_dir("yaml_ai_only_custom");
+        let file = dir.join("case.md");
+        let ai_raw = "---\ntags:\n- a\nai_only: keep-me\ntitle: Hello\nstatus: active\n---\n\nBody one\n";
+        fs::write(&file, ai_raw).unwrap();
+
+        let parsed = read_full_yaml(&file).unwrap().unwrap();
+        assert_eq!(
+            parsed.params.get("ai_only").map(String::as_str),
+            Some("keep-me")
+        );
+
+        let fm = case_detail_to_front_matter(&parsed);
+        write_case_ticket_from_existing_raw(&file, ai_raw, &fm, "Body one").unwrap();
+        let kept = fs::read_to_string(&file).unwrap();
+        assert!(kept.contains("ai_only: keep-me"));
+
+        let mut removed = parsed;
+        removed.params.remove("ai_only");
+        let fm = case_detail_to_front_matter(&removed);
+        write_case_ticket_from_existing_raw(&file, &kept, &fm, "Body one").unwrap();
+        let after = fs::read_to_string(&file).unwrap();
+        assert!(!after.contains("ai_only:"));
+    }
+
+    #[test]
+    fn index_and_query_custom_fields_from_legacy_and_flat_yaml() {
+        let repo = temp_dir("index_custom_fields");
+        let suite = repo.join(".gitoza/test/cases/p/suite");
+        fs::create_dir_all(&suite).unwrap();
+        fs::write(
+            suite.join("legacy.md"),
+            "---\ntitle: Legacy\nstatus: active\npriority: medium\nparams:\n  env: staging\n---\n\nBody\n",
+        )
+        .unwrap();
+        fs::write(
+            suite.join("flat.md"),
+            "---\ntitle: Flat\nstatus: active\npriority: medium\nenv: prod\n---\n\nBody\n",
+        )
+        .unwrap();
+
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        index_cases_from_yaml(&conn, &repo, "r1").unwrap();
+
+        let (items, total) = query_cases_db(
+            &conn,
+            "r1",
+            QueryCasesArgs {
+                search: None,
+                status: None,
+                priority: None,
+                tag: None,
+                directory: None,
+                directories: None,
+                path_prefix: None,
+                approve_status: None,
+                updated_by: None,
+                assigned_to: None,
+                requirement_id: None,
+                automated: None,
+                param_filters: Some(vec![("env".to_string(), "staging".to_string())]),
+                exclude_archived: true,
+                sort_by: "case_id".to_string(),
+                sort_dir: "asc".to_string(),
+                limit: 100,
+                offset: 0,
+            },
+            false,
+        )
+        .unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(items[0].case_id, "legacy");
+
+        let (items, total) = query_cases_db(
+            &conn,
+            "r1",
+            QueryCasesArgs {
+                search: None,
+                status: None,
+                priority: None,
+                tag: None,
+                directory: None,
+                directories: None,
+                path_prefix: None,
+                approve_status: None,
+                updated_by: None,
+                assigned_to: None,
+                requirement_id: None,
+                automated: None,
+                param_filters: Some(vec![("env".to_string(), "prod".to_string())]),
+                exclude_archived: true,
+                sort_by: "case_id".to_string(),
+                sort_dir: "asc".to_string(),
+                limit: 100,
+                offset: 0,
+            },
+            false,
+        )
+        .unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(items[0].case_id, "flat");
     }
 
     #[test]

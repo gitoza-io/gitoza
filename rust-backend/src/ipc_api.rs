@@ -925,12 +925,7 @@ pub async fn create_case(
         );
     }
     let params_for_yaml = crate::normalize_params_for_storage(payload.params.clone());
-    if !params_for_yaml.is_empty() {
-        fm.insert(
-            "params".to_string(),
-            crate::params_to_yaml_value(&params_for_yaml),
-        );
-    }
+    crate::insert_custom_fields_into_fm(&mut fm, &params_for_yaml);
 
     let default_body = format!(
         "# {}\n\n## Steps\n1. [Add your test steps here]\n\n## Expected Result\n[Describe the expected outcome]\n",
@@ -938,7 +933,7 @@ pub async fn create_case(
     );
     let body = payload.body.unwrap_or(default_body);
 
-    crate::write_full_yaml(&file_path, &fm, &body)
+    crate::write_case_ticket_yaml(&file_path, &fm, &body)
         .map_err(|e| ApiError::internal(format!("Failed to write YAML: {e:#}")))?;
 
     let file_rel = crate::file_rel_from_repo(&repo_path, &file_path);
@@ -1292,48 +1287,13 @@ pub async fn approve_case(
     let now_iso = Utc::now().to_rfc3339();
     let git_name = crate::resolve_git_user_name_cached(state, &repo_path, &slug).await;
 
-    let mut fm: IndexMap<String, serde_yaml::Value> = IndexMap::new();
-    if let Some(title) = existing.title.clone() {
-        fm.insert("title".to_string(), serde_yaml::Value::String(title));
-    }
-    if !existing.tags.is_empty() {
-        let tags = crate::normalize_tags_for_storage(existing.tags.clone());
-        fm.insert(
-            "tags".to_string(),
-            serde_yaml::Value::Sequence(tags.into_iter().map(serde_yaml::Value::String).collect()),
-        );
-    }
-    if let Some(status) = existing.status.clone() {
-        fm.insert(
-            "status".to_string(),
-            serde_yaml::Value::String(status.to_lowercase()),
-        );
-    }
-    if let Some(priority) = existing.priority.clone() {
-        fm.insert(
-            "priority".to_string(),
-            serde_yaml::Value::String(priority.to_lowercase()),
-        );
-    }
-    fm.insert(
-        "approve_status".to_string(),
-        serde_yaml::Value::String(approve_status.clone()),
-    );
-    fm.insert(
-        "approved_by".to_string(),
-        serde_yaml::Value::String(git_name.clone()),
-    );
-    fm.insert(
-        "approved_at".to_string(),
-        serde_yaml::Value::String(now_iso.clone()),
-    );
-    crate::requirement_ids::insert_requirement_ids_into_fm(&mut fm, &existing.requirement_ids);
-    if existing.automated {
-        fm.insert("automated".to_string(), serde_yaml::Value::Bool(true));
-    }
-    crate::insert_comments_into_fm(&mut fm, &existing.comments);
+    let mut approved = existing.clone();
+    approved.approve_status = approve_status.clone();
+    approved.approved_by = Some(git_name.clone());
+    approved.approved_at = Some(now_iso.clone());
+    let fm = crate::case_detail_to_front_matter(&approved);
 
-    let _ = crate::write_yaml_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body);
+    let _ = crate::write_case_ticket_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body);
 
     let directory = crate::directory_from_file_path(&file_path);
     let case_id = full_path
@@ -1463,31 +1423,10 @@ fn archive_case_on_disk(
         .unwrap_or_else(|| "active".to_string())
         .trim()
         .to_lowercase();
-    let mut fm: IndexMap<String, serde_yaml::Value> = IndexMap::new();
-    fm.insert(
-        "title".to_string(),
-        serde_yaml::Value::String(existing.title.clone().unwrap_or_default()),
-    );
-    fm.insert(
-        "tags".to_string(),
-        serde_yaml::Value::Sequence(
-            existing
-                .tags
-                .iter()
-                .cloned()
-                .map(serde_yaml::Value::String)
-                .collect(),
-        ),
-    );
-    fm.insert("status".to_string(), serde_yaml::Value::String(status_val));
-    fm.insert(
-        "priority".to_string(),
-        serde_yaml::Value::String(priority_val.to_lowercase()),
-    );
-    fm.insert(
-        "approve_status".to_string(),
-        serde_yaml::Value::String(existing.approve_status.clone()),
-    );
+    let mut archived = existing.clone();
+    archived.status = Some(status_val);
+    archived.priority = Some(priority_val.to_lowercase());
+    let mut fm = crate::case_detail_to_front_matter(&archived);
     fm.insert(
         "archived_at".to_string(),
         serde_yaml::Value::String(now_iso.clone()),
@@ -1496,13 +1435,6 @@ fn archive_case_on_disk(
         "archived_reason".to_string(),
         serde_yaml::Value::String(reason.to_string()),
     );
-    if let Some(v) = existing.approved_by.clone() {
-        fm.insert("approved_by".to_string(), serde_yaml::Value::String(v));
-    }
-    if let Some(v) = existing.approved_at.clone() {
-        fm.insert("approved_at".to_string(), serde_yaml::Value::String(v));
-    }
-    crate::insert_comments_into_fm(&mut fm, &existing.comments);
 
     let dest = repo_path.join(&new_path);
     if let Some(par) = dest.parent() {
@@ -1518,7 +1450,7 @@ fn archive_case_on_disk(
         )));
     }
 
-    crate::write_yaml_from_existing_raw(&dest, &existing_raw, &fm, &body)
+    crate::write_case_ticket_from_existing_raw(&dest, &existing_raw, &fm, &body)
         .map_err(|e| ApiError::internal(format!("Failed to write archived YAML: {e:#}")))?;
 
     if let Err(e) = std::fs::remove_file(&full_path) {
@@ -1736,42 +1668,10 @@ fn restore_case_on_disk(
         .trim()
         .to_lowercase();
 
-    let mut fm: IndexMap<String, serde_yaml::Value> = IndexMap::new();
-    fm.insert(
-        "title".to_string(),
-        serde_yaml::Value::String(existing.title.clone().unwrap_or_default()),
-    );
-    fm.insert(
-        "tags".to_string(),
-        serde_yaml::Value::Sequence(
-            existing
-                .tags
-                .iter()
-                .cloned()
-                .map(serde_yaml::Value::String)
-                .collect(),
-        ),
-    );
-    fm.insert("status".to_string(), serde_yaml::Value::String(status_val));
-    fm.insert(
-        "priority".to_string(),
-        serde_yaml::Value::String(priority_val),
-    );
-    fm.insert(
-        "approve_status".to_string(),
-        serde_yaml::Value::String(existing.approve_status.clone()),
-    );
-    if let Some(v) = existing.approved_by.clone() {
-        fm.insert("approved_by".to_string(), serde_yaml::Value::String(v));
-    }
-    if let Some(v) = existing.approved_at.clone() {
-        fm.insert("approved_at".to_string(), serde_yaml::Value::String(v));
-    }
-    crate::requirement_ids::insert_requirement_ids_into_fm(&mut fm, &existing.requirement_ids);
-    if existing.automated {
-        fm.insert("automated".to_string(), serde_yaml::Value::Bool(true));
-    }
-    crate::insert_comments_into_fm(&mut fm, &existing.comments);
+    let mut restored = existing.clone();
+    restored.status = Some(status_val);
+    restored.priority = Some(priority_val);
+    let fm = crate::case_detail_to_front_matter(&restored);
 
     let dest = repo_path.join(&new_path);
     if let Some(par) = dest.parent() {
@@ -1787,7 +1687,7 @@ fn restore_case_on_disk(
         )));
     }
 
-    crate::write_yaml_from_existing_raw(&dest, &existing_raw, &fm, &body)
+    crate::write_case_ticket_from_existing_raw(&dest, &existing_raw, &fm, &body)
         .map_err(|e| ApiError::internal(format!("Failed to write restored YAML: {e:#}")))?;
     if let Err(e) = std::fs::remove_file(&full_path) {
         let _ = std::fs::remove_file(&dest);
@@ -3437,7 +3337,8 @@ pub async fn update_case(
         )
         && incoming_params == existing_params
         && incoming_automated == existing.automated
-        && incoming_body.trim() == existing.body.trim();
+        && incoming_body.trim() == existing.body.trim()
+        && !crate::disk_has_legacy_params(&existing.raw);
     if is_noop {
         return match crate::read_full_yaml(&full_path) {
             Ok(Some(mut d)) => {
@@ -3504,17 +3405,12 @@ pub async fn update_case(
     if incoming_automated {
         fm.insert("automated".to_string(), serde_yaml::Value::Bool(true));
     }
-    if !incoming_params.is_empty() {
-        fm.insert(
-            "params".to_string(),
-            crate::params_to_yaml_value(&incoming_params),
-        );
-    }
+    crate::insert_custom_fields_into_fm(&mut fm, &incoming_params);
     crate::insert_comments_into_fm(&mut fm, &existing.comments);
 
     let fm = crate::reconcile_desired_front_matter_with_disk(&existing.raw, &fm);
-    let fm_unchanged = crate::front_matter_matches_desired(&existing.raw, &fm);
-    crate::write_yaml_update_preserving_order(
+    let fm_unchanged = crate::case_ticket_front_matter_matches_desired(&existing.raw, &fm);
+    crate::write_case_ticket_update_preserving_order(
         &full_path,
         &existing.raw,
         &fm,
@@ -3611,7 +3507,7 @@ async fn patch_case_requirement_ids(
 
     existing.requirement_ids = next;
     let fm = crate::case_detail_to_front_matter(&existing);
-    crate::write_yaml_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
+    crate::write_case_ticket_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
         .map_err(|e| ApiError::internal(format!("{e:#}")))?;
 
     let now = Utc::now().to_rfc3339();
@@ -3715,7 +3611,7 @@ pub async fn post_case_comment(
     });
 
     let fm = crate::case_detail_to_front_matter(&existing);
-    crate::write_yaml_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
+    crate::write_case_ticket_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
         .map_err(|e| ApiError::internal(format!("{e:#}")))?;
 
     crate::mark_workplace_editing_best_effort(state, &slug, &repo_path).await;
@@ -3760,7 +3656,7 @@ pub async fn delete_case_comment(
     }
 
     let fm = crate::case_detail_to_front_matter(&existing);
-    crate::write_yaml_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
+    crate::write_case_ticket_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
         .map_err(|e| ApiError::internal(format!("{e:#}")))?;
 
     crate::mark_workplace_editing_best_effort(state, &slug, &repo_path).await;
@@ -7157,16 +7053,11 @@ pub async fn create_ticket(
         );
     }
     let params_for_yaml = crate::normalize_params_for_storage(payload.params.clone());
-    if !params_for_yaml.is_empty() {
-        fm.insert(
-            "params".to_string(),
-            crate::params_to_yaml_value(&params_for_yaml),
-        );
-    }
+    crate::insert_custom_fields_into_fm(&mut fm, &params_for_yaml);
 
     let body = payload.body.unwrap_or_default();
 
-    crate::write_full_yaml(&file_path, &fm, &body)
+    crate::write_case_ticket_yaml(&file_path, &fm, &body)
         .map_err(|e| ApiError::internal(format!("Failed to write YAML: {e:#}")))?;
 
     let file_rel = crate::file_rel_from_repo(&repo_path, &file_path);
@@ -7290,7 +7181,9 @@ pub async fn update_ticket(
         })
         .unwrap_or(false);
 
+    let disk_has_legacy_params = crate::disk_has_legacy_params(&existing.raw);
     let is_noop = !disk_has_legacy_sprint
+        && !disk_has_legacy_params
         && incoming_title
             == existing
                 .title
@@ -7356,8 +7249,8 @@ pub async fn update_ticket(
 
     let fm = crate::tickets::ticket_detail_to_front_matter(&updated);
     let fm = crate::reconcile_desired_front_matter_with_disk(&existing.raw, &fm);
-    let fm_unchanged = crate::front_matter_matches_desired(&existing.raw, &fm);
-    crate::write_yaml_update_preserving_order(
+    let fm_unchanged = crate::case_ticket_front_matter_matches_desired(&existing.raw, &fm);
+    crate::write_case_ticket_update_preserving_order(
         &full_path,
         &existing.raw,
         &fm,
@@ -7517,7 +7410,7 @@ pub async fn post_ticket_comment(
         text,
     });
     let fm = crate::tickets::ticket_detail_to_front_matter(&existing);
-    crate::write_yaml_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
+    crate::write_case_ticket_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
         .map_err(|e| ApiError::internal(format!("{e:#}")))?;
     crate::mark_workplace_editing_best_effort(state, &slug, &repo_path).await;
     existing.file_path = file_path;
@@ -7552,7 +7445,7 @@ pub async fn delete_ticket_comment(
         return Err(comment_delete_error(e));
     }
     let fm = crate::tickets::ticket_detail_to_front_matter(&existing);
-    crate::write_yaml_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
+    crate::write_case_ticket_from_existing_raw(&full_path, &existing.raw, &fm, &existing.body)
         .map_err(|e| ApiError::internal(format!("{e:#}")))?;
     crate::mark_workplace_editing_best_effort(state, &slug, &repo_path).await;
     existing.file_path = file_path;
@@ -9280,6 +9173,38 @@ mod archive_batch_tests {
         assert_eq!(archived, expected);
         assert!(exists(repo, &expected));
         assert!(!exists(repo, &active));
+    }
+
+    #[test]
+    fn archive_and_restore_keep_custom_fields() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let project = active_project_rel("custom");
+        let active = active_case_rel(&project, "suite", "case-cf.md");
+        let path = repo.join(&active);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            "---\ntitle: Custom\nstatus: active\npriority: medium\napprove_status: draft\nparams:\n  browser: Chrome\n---\n\nBody\n",
+        )
+        .unwrap();
+
+        let archived = archive_case_on_disk(repo, &active, "", "tester").unwrap();
+        let archived_raw = std::fs::read_to_string(repo.join(&archived)).unwrap();
+        assert!(archived_raw.contains("browser: Chrome"));
+        assert!(!archived_raw.contains("params:"));
+        let archived_detail = crate::read_full_yaml(&repo.join(&archived))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            archived_detail.params.get("browser").map(String::as_str),
+            Some("Chrome")
+        );
+
+        let restored = restore_case_on_disk(repo, &archived, "tester").unwrap();
+        let restored_raw = std::fs::read_to_string(repo.join(&restored)).unwrap();
+        assert!(restored_raw.contains("browser: Chrome"));
+        assert!(!restored_raw.contains("params:"));
     }
 
     #[tokio::test]
