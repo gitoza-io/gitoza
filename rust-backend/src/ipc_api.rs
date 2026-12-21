@@ -7170,20 +7170,8 @@ pub async fn update_ticket(
     };
     let existing_params = crate::normalize_params_for_storage(existing.params.clone());
     let incoming_body = body.clone().unwrap_or_else(|| existing.body.clone());
-    // Force a rewrite when legacy `sprint:` is still on disk so managed-key merge drops it.
-    let disk_has_legacy_sprint = crate::parse_front_matter_mapping(&existing.raw)
-        .map(|m| {
-            m.keys().any(|k| {
-                k.as_str()
-                    .map(|s| s.eq_ignore_ascii_case("sprint"))
-                    .unwrap_or(false)
-            })
-        })
-        .unwrap_or(false);
-
     let disk_has_legacy_params = crate::disk_has_legacy_params(&existing.raw);
-    let is_noop = !disk_has_legacy_sprint
-        && !disk_has_legacy_params
+    let is_noop = !disk_has_legacy_params
         && incoming_title
             == existing
                 .title

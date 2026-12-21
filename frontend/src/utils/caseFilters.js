@@ -19,7 +19,6 @@ export const RESERVED_CUSTOM_FIELD_KEYS = new Set(
     "requirement_id",
     "assigned_to",
     "reporter",
-    "sprint",
     "release",
     "parent",
     "ticket_id",

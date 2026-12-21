@@ -2118,8 +2118,6 @@ const MANAGED_FRONT_MATTER_KEYS: &[&str] = &[
     "requirement_id",
     "assigned_to",
     "reporter",
-    // Deprecated ticket field: kept so merge drops `sprint:` on write (not emitted).
-    "sprint",
     "release",
     "parent",
     "ticket_id",

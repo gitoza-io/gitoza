@@ -22,6 +22,7 @@ describe("isReservedCustomFieldKey", () => {
   it("allows ordinary custom-field keys", () => {
     expect(isReservedCustomFieldKey("browser")).toBe(false);
     expect(isReservedCustomFieldKey("environment")).toBe(false);
+    expect(isReservedCustomFieldKey("sprint")).toBe(false);
   });
 });
 
