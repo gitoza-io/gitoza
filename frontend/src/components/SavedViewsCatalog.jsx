@@ -1,6 +1,6 @@
 import { ArrowUpRight, Plus } from "lucide-react";
-import HiddenViewBanner from "./HiddenViewBanner";
 import SidebarRow from "./SidebarRow";
+import Tooltip from "./Tooltip";
 
 function groupViews(views, { ticketsEnabled, casesEnabled }) {
   const tickets = [];
@@ -33,14 +33,14 @@ function ViewGroup({ title, items, selectedPath, onSelect, onGoto }) {
                 <button
                   type="button"
                   aria-label={`Open ${view.name}`}
-                  title="Open"
                   onClick={(e) => {
                     e.stopPropagation();
                     onGoto?.(view);
                   }}
-                  className="rounded p-1 text-indigo-600 hover:bg-list-hover dark:text-indigo-400"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-indigo-500 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300"
                 >
-                  <ArrowUpRight className="h-3.5 w-3.5" />
+                  Open
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
                 </button>
               }
             />
@@ -65,21 +65,28 @@ export default function SavedViewsCatalog({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <HiddenViewBanner
-        label="Team filters"
-        tooltip="Saved team filters. Click a name to inspect it, or use Open to apply it in search."
-      />
-      <div className="flex items-center justify-end px-2 py-1.5">
-        <button
-          type="button"
-          onClick={onAdd}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-ink hover:bg-list-hover"
+      <div className="grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-amber-200 bg-amber-100 px-2 py-1.5 dark:border-amber-700/50 dark:bg-amber-900/50">
+        <span aria-hidden />
+        <Tooltip
+          label="Saved team filters. Click a name to inspect it, or use Open to apply it in search."
+          placement="bottom"
         >
-          <Plus className="h-3.5 w-3.5" />
-          Add
-        </button>
+          <p className="text-center text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200">
+            Team filters
+          </p>
+        </Tooltip>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onAdd}
+            className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white/80 px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:border-amber-400 hover:bg-white dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-950/70"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden />
+            Add
+          </button>
+        </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-2 pt-1">
         {empty ? (
           <p className="px-3 py-2 text-xs text-muted">No team filters yet.</p>
         ) : (
