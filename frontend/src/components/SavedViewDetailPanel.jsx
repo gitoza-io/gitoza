@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ClipboardCopy } from "lucide-react";
 import DetailPanel from "./DetailPanel";
 import DetailPlainTitle from "./DetailPlainTitle";
-import MetadataMoreFields from "./MetadataMoreFields";
+import SavedViewAddFilter from "./SavedViewAddFilter";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
 import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
@@ -39,6 +39,7 @@ import {
   searchKeysForViewEntity,
   visibleSavedViewFilterKeys,
 } from "../utils/savedViewDetailModel";
+import { savedViewAddFilterCommit } from "../utils/savedViewAddFilter";
 
 function optionsForKey(keyDef, filterOptions) {
   const special = (keyDef.specialOptions ?? []).map((opt) => ({
@@ -80,7 +81,6 @@ export default function SavedViewDetailPanel({
   const [body, setBody] = useState(view?.body || "");
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState(false);
-  const [forceShow, setForceShow] = useState(() => new Set());
   const [editingField, setEditingField] = useState(null);
   const [ticketFilterOptions, setTicketFilterOptions] = useState(ticketFilterOptionsProp || {});
   const [caseFilterOptions, setCaseFilterOptions] = useState(caseFilterOptionsProp || {});
@@ -128,7 +128,6 @@ export default function SavedViewDetailPanel({
     setFilters({ ...(view.filters || {}) });
     setBody(view.body || "");
     setError("");
-    setForceShow(new Set());
     setEditingField(null);
     setCopiedId(false);
   }, [view]);
@@ -222,16 +221,14 @@ export default function SavedViewDetailPanel({
     entity,
     filters,
     searchKeys,
-    forceShow,
   });
   const moreFieldItems = savedViewMoreFieldItems({
     entity,
     project,
     filters,
     searchKeys,
-    forceShow,
   });
-  const showProject = Boolean(String(project || "").trim()) || forceShow.has("project");
+  const showProject = Boolean(String(project || "").trim());
 
   const setFilterValue = (filterKey, value) => {
     setFilters((prev) => {
@@ -253,17 +250,15 @@ export default function SavedViewDetailPanel({
     const nextEntity = next === "cases" ? "cases" : "tickets";
     setEntity(nextEntity);
     setFilters((prev) => retainFiltersForEntity(prev, nextEntity));
-    setForceShow((prev) => {
-      const kept = new Set();
-      for (const id of prev) {
-        if (id === "project") kept.add(id);
-        else if (nextEntity === "cases" && ["type", "status", "release"].includes(id)) continue;
-        else if (nextEntity !== "cases" && ["approve_status", "updated_by", "automated"].includes(id)) {
-          continue;
-        } else kept.add(id);
-      }
-      return kept;
-    });
+  };
+
+  const handleAddFilterCommit = (key, value) => {
+    if (key === "project") {
+      const next = String(value ?? "").trim();
+      if (next) setProject(next);
+      return;
+    }
+    setFilters((prev) => savedViewAddFilterCommit(key, value, prev).filters);
   };
 
   const onCopyId = async () => {
@@ -471,12 +466,12 @@ export default function SavedViewDetailPanel({
           </MetadataInlineEditChip>
         );
       })}
-      <MetadataMoreFields
+      <SavedViewAddFilter
         items={moreFieldItems}
-        onSelect={(id) => {
-          setForceShow((prev) => new Set(prev).add(id));
-          setEditingField(id);
-        }}
+        searchKeys={searchKeys}
+        filterOptions={filterOptions}
+        projectOptions={projectOptions}
+        onCommit={handleAddFilterCommit}
       />
     </div>
   );
