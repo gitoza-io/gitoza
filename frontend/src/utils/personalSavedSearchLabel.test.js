@@ -3,6 +3,7 @@ import { ticketSearchKeys } from "../constants/searchKeys.js";
 import { withParamSearchKeys } from "./querySearch.js";
 import {
   formatPersonalSavedSearchLabel,
+  personalSavedSearchLabelParts,
   personalSavedSearchSignature,
 } from "./personalSavedSearchLabel.js";
 
@@ -35,6 +36,33 @@ describe("formatPersonalSavedSearchLabel", () => {
         searchKeys,
       ),
     ).toBe("Search: login · Assigned to: Assigned to me · Tag: smoke");
+  });
+});
+
+describe("personalSavedSearchLabelParts", () => {
+  const searchKeys = withParamSearchKeys(ticketSearchKeys(), {
+    param_keys: ["sprint"],
+  });
+
+  it("returns key and value labels for built-in, custom, tag, text, and me chips", () => {
+    expect(
+      personalSavedSearchLabelParts(
+        [
+          { key: "status", value: "open" },
+          { key: "sprint", value: "33" },
+          { key: "tag", value: "smoke" },
+          { key: "q", value: "login" },
+          { key: "assigned_to", value: "__me__" },
+        ],
+        searchKeys,
+      ),
+    ).toEqual([
+      { keyLabel: "Status", valueLabel: "Open" },
+      { keyLabel: "sprint", valueLabel: "33" },
+      { keyLabel: "Tag", valueLabel: "smoke" },
+      { keyLabel: "Search", valueLabel: "login" },
+      { keyLabel: "Assigned to", valueLabel: "Assigned to me" },
+    ]);
   });
 });
 

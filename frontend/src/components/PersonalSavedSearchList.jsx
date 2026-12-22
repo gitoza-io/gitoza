@@ -1,5 +1,8 @@
 import { Star, X } from "lucide-react";
-import { formatPersonalSavedSearchLabel } from "../utils/personalSavedSearchLabel";
+import {
+  formatPersonalSavedSearchLabel,
+  personalSavedSearchLabelParts,
+} from "../utils/personalSavedSearchLabel";
 
 /**
  * Personal saved searches shown under the query bar.
@@ -37,21 +40,31 @@ export default function PersonalSavedSearchList({
         <ul className="space-y-0.5">
           {saves.map((item) => {
             const label = formatPersonalSavedSearchLabel(item.chips, searchKeys);
+            const parts = personalSavedSearchLabelParts(item.chips, searchKeys);
             return (
-              <li key={item.id} className="flex items-center gap-1">
+              <li key={item.id} className="group relative">
                 <button
                   type="button"
                   title={label}
                   onClick={() => onApply?.(item.chips)}
-                  className="min-w-0 flex-1 truncate rounded px-1.5 py-1 text-left text-xs text-ink hover:bg-list-hover"
+                  className="w-full min-w-0 truncate rounded py-1 pl-1.5 pr-6 text-left text-xs hover:bg-list-hover"
                 >
-                  {label}
+                  {parts.map((part, idx) => (
+                    <span key={`${part.keyLabel}-${part.valueLabel}-${idx}`}>
+                      {idx > 0 ? <span className="text-muted"> · </span> : null}
+                      <span className="text-muted">{part.keyLabel}:</span>{" "}
+                      <span className="font-medium text-ink">{part.valueLabel}</span>
+                    </span>
+                  ))}
                 </button>
                 <button
                   type="button"
                   aria-label={`Delete ${label}`}
-                  onClick={() => onRemove?.(item.id)}
-                  className="rounded p-0.5 text-muted hover:text-ink"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemove?.(item.id);
+                  }}
+                  className="absolute right-0.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-slate-400 opacity-0 transition hover:bg-slate-100 hover:text-rose-600 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 dark:hover:bg-slate-800 dark:hover:text-rose-400"
                 >
                   <X className="h-3 w-3" />
                 </button>

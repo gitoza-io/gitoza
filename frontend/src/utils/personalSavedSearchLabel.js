@@ -20,13 +20,26 @@ function chipValueLabel(chip, searchKeys) {
 /**
  * @param {Array<{ key?: string, value?: string }>} chips
  * @param {Array<{ key: string, label?: string, options?: Array<{ value: string, label?: string }>, specialOptions?: Array<{ value: string, label?: string }> }>} [searchKeys]
- * @returns {string}
+ * @returns {Array<{ keyLabel: string, valueLabel: string }>}
  */
-export function formatPersonalSavedSearchLabel(chips, searchKeys = []) {
+export function personalSavedSearchLabelParts(chips, searchKeys = []) {
   const keys = Array.isArray(searchKeys) ? searchKeys : [];
   return (Array.isArray(chips) ? chips : [])
     .filter((chip) => chip?.key && String(chip.value ?? "").trim())
-    .map((chip) => `${chipKeyLabel(chip, keys)}: ${chipValueLabel(chip, keys)}`)
+    .map((chip) => ({
+      keyLabel: chipKeyLabel(chip, keys),
+      valueLabel: chipValueLabel(chip, keys),
+    }));
+}
+
+/**
+ * @param {Array<{ key?: string, value?: string }>} chips
+ * @param {Array<{ key: string, label?: string, options?: Array<{ value: string, label?: string }>, specialOptions?: Array<{ value: string, label?: string }> }>} [searchKeys]
+ * @returns {string}
+ */
+export function formatPersonalSavedSearchLabel(chips, searchKeys = []) {
+  return personalSavedSearchLabelParts(chips, searchKeys)
+    .map((part) => `${part.keyLabel}: ${part.valueLabel}`)
     .join(" · ");
 }
 
