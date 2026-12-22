@@ -1,25 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
+import { personalSavedSearchSignature } from "../utils/personalSavedSearchLabel";
 
 const MAX_SAVES = 30;
 
-function storageKey(repoSlug, entity) {
+export function personalSavedSearchStorageKey(repoSlug, entity) {
   return `savedSearches.${entity}.${repoSlug || "default"}`;
 }
 
-function readSaves(key) {
+function normalizeChips(chips) {
+  return Array.isArray(chips)
+    ? chips.filter((c) => c?.key && String(c.value ?? "").trim())
+    : [];
+}
+
+export function readPersonalSavedSearches(key) {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((item) => item && typeof item.name === "string" && Array.isArray(item.chips))
+      .filter((item) => item && Array.isArray(item.chips))
       .map((item) => ({
-        id: String(item.id || item.name),
-        name: String(item.name).trim(),
-        chips: item.chips.filter((c) => c && c.key && String(c.value ?? "").trim()),
+        id: String(item.id || personalSavedSearchSignature(item.chips) || item.name || ""),
+        chips: normalizeChips(item.chips),
       }))
-      .filter((item) => item.name && item.chips.length);
+      .filter((item) => item.id && item.chips.length);
   } catch {
     return [];
   }
@@ -33,30 +39,35 @@ function writeSaves(key, items) {
   }
 }
 
+export function upsertPersonalSavedSearch(prev, chips) {
+  const nextChips = normalizeChips(chips);
+  if (!nextChips.length) return Array.isArray(prev) ? prev : [];
+  const signature = personalSavedSearchSignature(nextChips);
+  const without = (Array.isArray(prev) ? prev : []).filter(
+    (item) => personalSavedSearchSignature(item.chips) !== signature,
+  );
+  return [{ id: `${Date.now()}`, chips: nextChips }, ...without].slice(0, MAX_SAVES);
+}
+
 /**
- * Named personal search saves for Tickets or Test Repository.
+ * Unnamed personal search saves for Tickets or Test Repository.
  * @param {string | null | undefined} repoSlug
  * @param {"tickets" | "cases"} entity
  */
 export function usePersonalSavedSearches(repoSlug, entity) {
-  const key = storageKey(repoSlug, entity);
-  const [saves, setSaves] = useState(() => readSaves(key));
+  const key = personalSavedSearchStorageKey(repoSlug, entity);
+  const [saves, setSaves] = useState(() => readPersonalSavedSearches(key));
 
   useEffect(() => {
-    setSaves(readSaves(key));
+    setSaves(readPersonalSavedSearches(key));
   }, [key]);
 
   const saveCurrent = useCallback(
-    (name, chips) => {
-      const trimmed = String(name ?? "").trim();
-      const nextChips = Array.isArray(chips) ? chips.filter((c) => c?.key && String(c.value ?? "").trim()) : [];
-      if (!trimmed || nextChips.length === 0) return false;
+    (chips) => {
+      const nextChips = normalizeChips(chips);
+      if (nextChips.length === 0) return false;
       setSaves((prev) => {
-        const without = prev.filter((item) => item.name.toLowerCase() !== trimmed.toLowerCase());
-        const next = [
-          { id: `${Date.now()}`, name: trimmed, chips: nextChips },
-          ...without,
-        ].slice(0, MAX_SAVES);
+        const next = upsertPersonalSavedSearch(prev, nextChips);
         writeSaves(key, next);
         return next;
       });

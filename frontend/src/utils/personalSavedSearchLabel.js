@@ -1,0 +1,44 @@
+/**
+ * Display label for an unnamed personal saved search.
+ * Uses the same key/value labels as TreeQuerySearchBar chips.
+ */
+
+function chipKeyLabel(chip, searchKeys) {
+  if (chip?.key === "q") return "Search";
+  return searchKeys.find((k) => k.key === chip?.key)?.label ?? chip?.key ?? "";
+}
+
+function chipValueLabel(chip, searchKeys) {
+  const kd = searchKeys.find((k) => k.key === chip?.key);
+  const special = kd?.specialOptions?.find((opt) => opt.value === chip?.value);
+  if (special) return special.label || special.value;
+  const opt = kd?.options?.find((o) => o.value === chip?.value);
+  if (opt) return opt.label || opt.value;
+  return String(chip?.value ?? "");
+}
+
+/**
+ * @param {Array<{ key?: string, value?: string }>} chips
+ * @param {Array<{ key: string, label?: string, options?: Array<{ value: string, label?: string }>, specialOptions?: Array<{ value: string, label?: string }> }>} [searchKeys]
+ * @returns {string}
+ */
+export function formatPersonalSavedSearchLabel(chips, searchKeys = []) {
+  const keys = Array.isArray(searchKeys) ? searchKeys : [];
+  return (Array.isArray(chips) ? chips : [])
+    .filter((chip) => chip?.key && String(chip.value ?? "").trim())
+    .map((chip) => `${chipKeyLabel(chip, keys)}: ${chipValueLabel(chip, keys)}`)
+    .join(" · ");
+}
+
+/**
+ * Order-independent identity for a chip set.
+ * @param {Array<{ key?: string, value?: string }>} chips
+ * @returns {string}
+ */
+export function personalSavedSearchSignature(chips) {
+  return (Array.isArray(chips) ? chips : [])
+    .filter((chip) => chip?.key && String(chip.value ?? "").trim())
+    .map((chip) => `${String(chip.key).trim()}\0${String(chip.value).trim()}`)
+    .sort()
+    .join("\n");
+}

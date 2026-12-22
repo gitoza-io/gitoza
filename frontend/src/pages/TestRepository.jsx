@@ -840,6 +840,7 @@ function TestRepository({
       <PersonalSavedSearchList
         saves={personalSaves.saves}
         chips={activeSearchChips || []}
+        searchKeys={effectiveCaseSearchKeys}
         onApply={(chips) => {
           onSearchCases?.(chips || []);
           setSearchOpen(true);

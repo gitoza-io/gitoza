@@ -1236,6 +1236,7 @@ function TicketsPage({
             <PersonalSavedSearchList
               saves={personalSaves.saves}
               chips={searchChips}
+              searchKeys={effectiveTicketSearchKeys}
               onApply={(chips) => {
                 setSearchChips(chips || []);
                 setSearchOpen(true);
