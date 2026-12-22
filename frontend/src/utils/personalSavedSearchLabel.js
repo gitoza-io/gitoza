@@ -55,3 +55,15 @@ export function personalSavedSearchSignature(chips) {
     .sort()
     .join("\n");
 }
+
+/**
+ * Collapse when chips become a new non-empty set. Clearing chips does not expand.
+ * @param {string | null} prevSignature
+ * @param {string} nextSignature
+ * @returns {boolean}
+ */
+export function shouldAutoCollapseSavedSearches(prevSignature, nextSignature) {
+  if (!nextSignature) return false;
+  if (prevSignature == null) return true;
+  return nextSignature !== prevSignature;
+}

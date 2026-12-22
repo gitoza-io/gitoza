@@ -41,6 +41,7 @@ test("team filters catalog opens from Tickets and Test Repository", async ({ pag
   await ticketSearch.fill("status: open");
   await ticketSearch.press("Enter");
   await page.getByRole("button", { name: "Save current" }).click();
+  await page.getByRole("button", { name: "Saved searches" }).click();
   await expect(page.getByRole("button", { name: "Status: Open", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Team filters" }).click();

@@ -5,6 +5,7 @@ import {
   formatPersonalSavedSearchLabel,
   personalSavedSearchLabelParts,
   personalSavedSearchSignature,
+  shouldAutoCollapseSavedSearches,
 } from "./personalSavedSearchLabel.js";
 
 describe("formatPersonalSavedSearchLabel", () => {
@@ -79,5 +80,19 @@ describe("personalSavedSearchSignature", () => {
         { key: "tag", value: "smoke" },
       ]),
     );
+  });
+});
+
+describe("shouldAutoCollapseSavedSearches", () => {
+  it("collapses when chips become a new non-empty set", () => {
+    expect(shouldAutoCollapseSavedSearches(null, "status\0open")).toBe(true);
+    expect(shouldAutoCollapseSavedSearches("", "status\0open")).toBe(true);
+    expect(shouldAutoCollapseSavedSearches("status\0open", "priority\0high")).toBe(true);
+  });
+
+  it("does not collapse on empty chips or an unchanged set", () => {
+    expect(shouldAutoCollapseSavedSearches(null, "")).toBe(false);
+    expect(shouldAutoCollapseSavedSearches("status\0open", "")).toBe(false);
+    expect(shouldAutoCollapseSavedSearches("status\0open", "status\0open")).toBe(false);
   });
 });
