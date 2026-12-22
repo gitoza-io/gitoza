@@ -91,6 +91,7 @@ flowchart LR
 | `.gitoza/test/runs/<run_id>/`                 | Test runs (`head.md` / `cases.md` / `results.md`) |
 | `.gitoza/test/templates/*.md`                 | Case templates (Markdown)                         |
 | `.gitoza/config.json`                         | Team project settings                             |
+| `.gitoza/views/`                              | Team saved ticket and test filters                |
 
 
 Task and test data stay on the dedicated `gitoza` branch (or a dedicated repo that uses that branch). You do not merge them into your code mainline—so tickets, wiki, and tests never pollute application source.

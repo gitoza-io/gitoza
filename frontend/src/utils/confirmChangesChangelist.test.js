@@ -90,6 +90,26 @@ describe("buildConfirmChangelistEntries", () => {
     });
   });
 
+  it("includes a Views section labeled by name", () => {
+    const path = ".gitoza/views/V-ABC123.md";
+    const entries = buildConfirmChangelistEntries({
+      viewFiles: [path],
+      viewMetaByPath: { [path]: { name: "Active sprint" } },
+    });
+    expect(entries[0]).toMatchObject({
+      kind: "sectionHeader",
+      sectionId: "views",
+      title: "Views",
+      count: 1,
+    });
+    expect(entries[1]).toMatchObject({
+      kind: "view",
+      path,
+      title: "Active sprint",
+      label: "Active sprint",
+    });
+  });
+
   it("uses hydrated wiki title and page_id when meta is provided", () => {
     const path = ".gitoza/wiki/architecture/data/model.md";
     const entries = buildConfirmChangelistEntries({

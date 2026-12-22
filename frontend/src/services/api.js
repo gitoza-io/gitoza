@@ -447,6 +447,21 @@ export const saveCaseTemplate = ({ name, body }, repoSlug = null) =>
     payload: { name, body },
   });
 
+export const listSavedViews = (repoSlug = null) =>
+  invoke("list_saved_views", { repo: repoSlug });
+
+export const getSavedView = (filePath, repoSlug = null) =>
+  invoke("get_saved_view", { repo: repoSlug, filePath });
+
+export const createSavedView = (payload, repoSlug = null) =>
+  invoke("create_saved_view", { repo: repoSlug, payload });
+
+export const updateSavedView = (filePath, payload, repoSlug = null) =>
+  invoke("update_saved_view", { repo: repoSlug, filePath, payload });
+
+export const deleteSavedView = (filePath, repoSlug = null) =>
+  invoke("delete_saved_view", { repo: repoSlug, filePath });
+
 // ---------------------------------------------------------------------------
 // Projects & Folders
 // ---------------------------------------------------------------------------

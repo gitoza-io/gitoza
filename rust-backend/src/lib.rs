@@ -47,6 +47,7 @@ pub(crate) mod ssh_key;
 pub(crate) mod sync_engine_adapter;
 pub mod sync_secrets;
 pub(crate) mod ticket_releases;
+pub mod saved_views;
 pub(crate) mod tickets;
 pub mod typst_markdown_assets;
 pub(crate) mod wiki;
@@ -7732,6 +7733,10 @@ pub(crate) fn commit_label_from_path(file_path: &str) -> Option<String> {
 
     if let Some(run_id) = run_id_from_staged_path(&p) {
         return Some(run_id);
+    }
+
+    if saved_views::is_saved_view_path(&p) {
+        return saved_views::view_id_from_path(&p);
     }
 
     if p.starts_with(TEMPLATES_PREFIX) {

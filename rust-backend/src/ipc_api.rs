@@ -3788,6 +3788,100 @@ pub async fn save_case_template(
     Ok(models::SaveCaseTemplateResponse { file_path: rel })
 }
 
+async fn resolve_repo_for_views(
+    state: &AppState,
+    repo: Option<String>,
+) -> Result<(String, std::path::PathBuf), ApiError> {
+    let slug = crate::resolve_repo_slug(state, repo.as_deref())
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    let repo_path = crate::resolve_repo_path(state, Some(&slug))
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    Ok((slug, repo_path))
+}
+
+pub async fn list_saved_views(
+    state: &AppState,
+    repo: Option<String>,
+) -> Result<crate::saved_views::SavedViewListResponse, ApiError> {
+    let (_slug, repo_path) = resolve_repo_for_views(state, repo).await?;
+    let items = crate::saved_views::list_saved_views_from_disk(&repo_path)
+        .map_err(|e| ApiError::internal(format!("{e:#}")))?;
+    Ok(crate::saved_views::SavedViewListResponse { items })
+}
+
+pub async fn get_saved_view(
+    state: &AppState,
+    repo: Option<String>,
+    file_path: String,
+) -> Result<crate::saved_views::SavedView, ApiError> {
+    let (_slug, repo_path) = resolve_repo_for_views(state, repo).await?;
+    let file_path = crate::saved_views::validate_saved_view_file_path(file_path.trim())
+        .map_err(ApiError::bad_request)?;
+    crate::saved_views::read_saved_view(&repo_path, &file_path).map_err(|e| {
+        let msg = format!("{e:#}");
+        if msg.contains("Failed to read") {
+            ApiError::not_found(format!("Saved view not found: {file_path}"))
+        } else {
+            ApiError::bad_request(msg)
+        }
+    })
+}
+
+pub async fn create_saved_view(
+    state: &AppState,
+    repo: Option<String>,
+    payload: crate::saved_views::SavedViewWritePayload,
+) -> Result<crate::saved_views::SavedView, ApiError> {
+    let (slug, repo_path) = resolve_repo_for_views(state, repo).await?;
+    let repo_lock = crate::repo_git_lock(state, &slug);
+    let _repo_guard = repo_lock.lock().await;
+    let view = crate::saved_views::create_saved_view_on_disk(&repo_path, &payload)
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    crate::mark_workplace_editing_best_effort(state, &slug, &repo_path).await;
+    let _ = crate::broadcast_refresh(state).await;
+    Ok(view)
+}
+
+pub async fn update_saved_view(
+    state: &AppState,
+    repo: Option<String>,
+    file_path: String,
+    payload: crate::saved_views::SavedViewWritePayload,
+) -> Result<crate::saved_views::SavedView, ApiError> {
+    let (slug, repo_path) = resolve_repo_for_views(state, repo).await?;
+    let file_path = crate::saved_views::validate_saved_view_file_path(file_path.trim())
+        .map_err(ApiError::bad_request)?;
+    let repo_lock = crate::repo_git_lock(state, &slug);
+    let _repo_guard = repo_lock.lock().await;
+    if !repo_path.join(&file_path).is_file() {
+        return Err(ApiError::not_found(format!(
+            "Saved view not found: {file_path}"
+        )));
+    }
+    let view = crate::saved_views::write_saved_view_file(&repo_path, &file_path, &payload)
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    crate::mark_workplace_editing_best_effort(state, &slug, &repo_path).await;
+    let _ = crate::broadcast_refresh(state).await;
+    Ok(view)
+}
+
+pub async fn delete_saved_view(
+    state: &AppState,
+    repo: Option<String>,
+    file_path: String,
+) -> Result<serde_json::Value, ApiError> {
+    let (slug, repo_path) = resolve_repo_for_views(state, repo).await?;
+    let file_path = crate::saved_views::validate_saved_view_file_path(file_path.trim())
+        .map_err(ApiError::bad_request)?;
+    let repo_lock = crate::repo_git_lock(state, &slug);
+    let _repo_guard = repo_lock.lock().await;
+    crate::saved_views::delete_saved_view_on_disk(&repo_path, &file_path)
+        .map_err(|e| ApiError::internal(format!("{e:#}")))?;
+    crate::mark_workplace_editing_best_effort(state, &slug, &repo_path).await;
+    let _ = crate::broadcast_refresh(state).await;
+    Ok(json!({ "status": "ok" }))
+}
+
 // ───────────────────────────────────────────────────────────────────────
 // 33. capture_pending_changes
 // ───────────────────────────────────────────────────────────────────────

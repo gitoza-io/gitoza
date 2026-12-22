@@ -380,6 +380,7 @@ function App() {
   const [syncProgressError, setSyncProgressError] = useState(null);
   const [initialRunId, setInitialRunId] = useState(null);
   const [pendingOpenTicket, setPendingOpenTicket] = useState(null);
+  const [pendingApplySavedView, setPendingApplySavedView] = useState(null);
   /** Deep-link from ticket “Tested by”: open case in Explorer by file_path (case_id is not unique). */
   const [pendingOpenCase, setPendingOpenCase] = useState(null);
   /** Deep-link from ticket Release field: open release focus on Releases view. */
@@ -3109,6 +3110,17 @@ function App() {
                 activeRepoSlug={activeRepoSlug}
                 onSearchCases={setRepositorySearchChips}
                 activeSearchChips={repositorySearchChips}
+                pendingApplySavedView={pendingApplySavedView}
+                onPendingApplySavedViewConsumed={() => setPendingApplySavedView(null)}
+                ticketsModuleEnabled={projectModules.tickets !== false}
+                casesModuleEnabled={projectModules.test_repository !== false}
+                onGotoSavedView={(view) => {
+                  if (!view?.entity) return;
+                  if (view.entity === "cases" && projectModules.test_repository === false) return;
+                  if (view.entity !== "cases" && projectModules.tickets === false) return;
+                  setPendingApplySavedView(view);
+                  setActiveView(view.entity === "cases" ? "explorer" : "tickets");
+                }}
                 onImportComplete={async () => {
                   await loadData(activeRepoSlug, { silent: true });
                   setProjectFilter(null);
@@ -3164,6 +3176,18 @@ function App() {
               gitProfileVersion={gitProfileVersion}
               pendingOpenTicket={pendingOpenTicket}
               onPendingOpenTicketConsumed={() => setPendingOpenTicket(null)}
+              pendingApplySavedView={pendingApplySavedView}
+              onPendingApplySavedViewConsumed={() => setPendingApplySavedView(null)}
+              ticketsModuleEnabled={projectModules.tickets !== false}
+              casesModuleEnabled={projectModules.test_repository !== false}
+              reviewEnabled={reviewEnabled}
+              onGotoSavedView={(view) => {
+                if (!view?.entity) return;
+                if (view.entity === "cases" && projectModules.test_repository === false) return;
+                if (view.entity !== "cases" && projectModules.tickets === false) return;
+                setPendingApplySavedView(view);
+                setActiveView(view.entity === "cases" ? "explorer" : "tickets");
+              }}
               onNavigateToCase={(row) => {
                 if (!row?.file_path) return;
                 setPendingOpenCase(row);

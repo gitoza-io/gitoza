@@ -9,6 +9,7 @@ import { useConfirm } from "../components/ConfirmProvider";
 import { useFetchedContent } from "../hooks/useFetchedContent";
 import { TestCaseIcon, TestRunIcon, TicketTypeIcon, WikiPageIcon } from "../components/TestEntityIcons";
 import { isTicketDocPath, ticketLeafIdFromPath } from "../constants/ticketPaths";
+import { isSavedViewPath } from "../constants/savedViewPaths";
 import {
   isWikiGitkeepPath,
   isWikiTrackedPath,
@@ -22,6 +23,7 @@ import {
   discardPendingPaths,
   getFileDiff,
   getTicketDetail,
+  getSavedView,
   getWikiPageDetail,
   getUnstagedDiffFiles,
   listRuns,
@@ -92,7 +94,8 @@ function isKnownConfirmPath(p) {
     isTemplateFile(p) ||
     isTicketFile(p) ||
     isWikiFile(p) ||
-    isConfigFile(p)
+    isConfigFile(p) ||
+    isSavedViewPath(p)
   );
 }
 
@@ -174,6 +177,8 @@ export default function ConfirmChangesView({
   const ticketFiles = useMemo(() => changedFiles.filter(isTicketFile), [changedFiles]);
   const wikiFiles = useMemo(() => changedFiles.filter(isWikiFile), [changedFiles]);
   const configFiles = useMemo(() => changedFiles.filter(isConfigFile), [changedFiles]);
+  const viewFiles = useMemo(() => changedFiles.filter(isSavedViewPath), [changedFiles]);
+  const [viewMetaByPath, setViewMetaByPath] = useState({});
   const otherFiles = useMemo(
     () => changedFiles.filter((p) => !isKnownConfirmPath(p)),
     [changedFiles],
@@ -215,6 +220,8 @@ export default function ConfirmChangesView({
         wikiChanges,
         wikiMetaByPath,
         configFiles,
+        viewFiles,
+        viewMetaByPath,
         otherFiles,
         otherChanges,
         runLabelsByDir,
@@ -230,6 +237,8 @@ export default function ConfirmChangesView({
       wikiChanges,
       wikiMetaByPath,
       configFiles,
+      viewFiles,
+      viewMetaByPath,
       otherFiles,
       otherChanges,
       runLabelsByDir,
@@ -342,6 +351,30 @@ export default function ConfirmChangesView({
       cancelled = true;
     };
   }, [hydrateWikiMeta, wikiPathsForMeta]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!repoSlug || !viewFiles.length) {
+      setViewMetaByPath({});
+      return undefined;
+    }
+    void Promise.all(
+      viewFiles.map(async (path) => {
+        try {
+          const detail = await getSavedView(path, repoSlug);
+          const name = (detail?.name || "").trim();
+          return [path, { name: name || path }];
+        } catch {
+          return [path, { name: path }];
+        }
+      }),
+    ).then((results) => {
+      if (!cancelled) setViewMetaByPath(Object.fromEntries(results));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [repoSlug, viewFiles]);
 
   const applyCaptureSnapshot = useCallback(
     (snapshot, { allowEmpty = false } = {}) => {

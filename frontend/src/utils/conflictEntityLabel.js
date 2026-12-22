@@ -5,6 +5,7 @@ const CASES_PREFIX = ".gitoza/test/cases/";
 const RUNS_PREFIX = ".gitoza/test/runs/";
 const TEMPLATES_PREFIX = ".gitoza/test/templates/";
 const PROJECT_CONFIG_PATH = ".gitoza/config.json";
+const VIEWS_PREFIX = ".gitoza/views/";
 
 export function isRunFile(path) {
   const normalized = (path || "").replace(/\\/g, "/");
@@ -32,7 +33,12 @@ export function isConfigFile(path) {
   return (path || "").replace(/\\/g, "/") === PROJECT_CONFIG_PATH;
 }
 
-/** @returns {"case"|"run"|"ticket"|"wiki"|"template"|"config"|"file"} */
+export function isSavedViewFile(path) {
+  const normalized = (path || "").replace(/\\/g, "/");
+  return normalized.startsWith(VIEWS_PREFIX) && /\.md$/i.test(normalized);
+}
+
+/** @returns {"case"|"run"|"ticket"|"wiki"|"template"|"config"|"view"|"file"} */
 export function getConflictEntityKind(filePath) {
   if (isCaseFile(filePath)) return "case";
   if (isRunFile(filePath)) return "run";
@@ -40,6 +46,7 @@ export function getConflictEntityKind(filePath) {
   if (isWikiFile(filePath)) return "wiki";
   if (isTemplateFile(filePath)) return "template";
   if (isConfigFile(filePath)) return "config";
+  if (isSavedViewFile(filePath)) return "view";
   return "file";
 }
 
@@ -76,6 +83,12 @@ export function templateDisplayName(filePath) {
     return base.replace(/\.md$/i, "") || filePath;
   }
   return filePath;
+}
+
+export function savedViewDisplayName(filePath) {
+  const normalized = (filePath || "").replace(/\\/g, "/");
+  const base = normalized.split("/").pop() || normalized;
+  return base.replace(/\.md$/i, "") || filePath;
 }
 
 export { ticketBreadcrumbLabel as ticketDisplayName, wikiBreadcrumbLabel as wikiDisplayName };

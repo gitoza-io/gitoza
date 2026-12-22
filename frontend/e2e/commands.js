@@ -167,6 +167,41 @@ export function handleCommand(state, cmd, args = {}) {
       return { inferred: false };
     case "list_case_templates":
       return [];
+    case "list_saved_views":
+      return { items: state.savedViews ?? [] };
+    case "get_saved_view": {
+      const filePath = args.filePath || args.file_path;
+      const view = (state.savedViews ?? []).find((v) => v.file_path === filePath);
+      if (!view) throw new Error(`Saved view not found: ${filePath}`);
+      return view;
+    }
+    case "create_saved_view": {
+      const payload = args.payload || {};
+      const id = `V-E2E${(state.savedViews ?? []).length + 1}`;
+      const view = {
+        id,
+        file_path: `.gitoza/views/${id}.md`,
+        name: payload.name,
+        entity: payload.entity,
+        project: payload.project ?? null,
+        filters: payload.filters || {},
+      };
+      state.savedViews = [...(state.savedViews ?? []), view];
+      return view;
+    }
+    case "update_saved_view": {
+      const filePath = args.filePath || args.file_path;
+      const payload = args.payload || {};
+      state.savedViews = (state.savedViews ?? []).map((v) =>
+        v.file_path === filePath ? { ...v, ...payload, file_path: filePath, id: v.id } : v,
+      );
+      return (state.savedViews ?? []).find((v) => v.file_path === filePath);
+    }
+    case "delete_saved_view": {
+      const filePath = args.filePath || args.file_path;
+      state.savedViews = (state.savedViews ?? []).filter((v) => v.file_path !== filePath);
+      return { status: "ok" };
+    }
     case "capture_pending_changes":
     case "get_pending_diff_files":
       return {

@@ -24,6 +24,7 @@ Workspace documents use the **`.md` extension only** (Markdown with YAML frontma
 | `.gitoza/tasks/tickets/<project>/` | Tickets (`*.md`) and `.project.md` meta. Extra scalar frontmatter keys are custom fields, same as cases |
 | `.gitoza/tasks/tickets/<project>/releases/` | Releases (`*.md`) |
 | `.gitoza/wiki/` | Wiki pages (`*.md`, nested folders) |
+| `.gitoza/views/V-{6}.md` | Team saved filters (flat YAML frontmatter: `name`, `entity`, optional `project`, then filter keys such as `status` or custom field `sprint`) |
 
 Run execution uses SQLite as the hot path and flushes shards to Markdown for Git. Details: [arch/runs/README-testrun-db-then-yaml.md](arch/runs/README-testrun-db-then-yaml.md).
 

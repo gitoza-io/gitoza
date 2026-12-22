@@ -6,6 +6,7 @@ import {
   ChevronUp,
   FolderCog,
   LayoutTemplate,
+  Star,
   Ticket,
   Trash2,
 } from "lucide-react";
@@ -37,6 +38,7 @@ import {
   CONFLICT_NO_RUNS,
   CONFLICT_NO_TEMPLATES,
   CONFLICT_NO_TICKETS,
+  CONFLICT_NO_VIEWS,
   CONFLICT_NO_WIKI,
   CONFLICT_PAGE_TITLE,
   CONFLICT_PER_FILE_HELPER,
@@ -56,12 +58,14 @@ import {
   caseMetaFromPath,
   isCaseFile,
   isConfigFile,
+  isSavedViewFile,
   isRunFile,
   isTemplateFile,
   isTicketFile,
   isWikiFile,
   runDisplayName,
   templateDisplayName,
+  pathLeafName,
   ticketDisplayName,
   wikiDisplayName,
 } from "../utils/conflictEntityLabel";
@@ -342,6 +346,10 @@ export default function ResolveConflictsView({
     () => conflictFileContents.filter((f) => isConfigFile(f.file_path)),
     [conflictFileContents]
   );
+  const viewFiles = useMemo(
+    () => conflictFileContents.filter((f) => isSavedViewFile(f.file_path)),
+    [conflictFileContents]
+  );
 
   useEffect(() => {
     if (conflictFileContents.length === 0) return;
@@ -352,6 +360,7 @@ export default function ResolveConflictsView({
     const wikiFilesLocal = conflictFileContents.filter((f) => isWikiFile(f.file_path));
     const templateFilesLocal = conflictFileContents.filter((f) => isTemplateFile(f.file_path));
     const configFilesLocal = conflictFileContents.filter((f) => isConfigFile(f.file_path));
+    const viewFilesLocal = conflictFileContents.filter((f) => isSavedViewFile(f.file_path));
 
     const first =
       caseFilesLocal[0]?.file_path ||
@@ -360,6 +369,7 @@ export default function ResolveConflictsView({
       wikiFilesLocal[0]?.file_path ||
       templateFilesLocal[0]?.file_path ||
       configFilesLocal[0]?.file_path ||
+      viewFilesLocal[0]?.file_path ||
       conflictFileContents[0]?.file_path ||
       null;
     setSelectedFilePath(first);
@@ -493,6 +503,8 @@ export default function ResolveConflictsView({
               <LayoutTemplate className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             ) : kind === "config" ? (
               <FolderCog className="h-4 w-4 text-slate-600 dark:text-slate-400" />
+            ) : kind === "view" ? (
+              <Star className="h-4 w-4 text-amber-500 dark:text-amber-400" />
             ) : (
               <TestCaseIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             )
@@ -508,6 +520,8 @@ export default function ResolveConflictsView({
               <span className="truncate text-sm">{templateDisplayName(path)}</span>
             ) : kind === "config" ? (
               <span className="truncate text-sm">Project config</span>
+            ) : kind === "view" ? (
+              <span className="truncate text-sm">{pathLeafName(path)}</span>
             ) : (
               <CaseRowLabel title={caseMeta.title || caseMeta.caseId} caseId={caseMeta.caseId} />
             )
@@ -582,6 +596,16 @@ export default function ResolveConflictsView({
           <p className="px-2 py-1 text-sm text-slate-500 dark:text-slate-400">{CONFLICT_NO_CONFIG}</p>
         ) : (
           <ul className="m-0 list-none p-0">{configFiles.map((f) => renderFileRow(f, "config"))}</ul>
+        )}
+      </div>
+      <div>
+        <div className="shrink-0 px-2 py-1 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          Views
+        </div>
+        {viewFiles.length === 0 ? (
+          <p className="px-2 py-1 text-sm text-slate-500 dark:text-slate-400">{CONFLICT_NO_VIEWS}</p>
+        ) : (
+          <ul className="m-0 list-none p-0">{viewFiles.map((f) => renderFileRow(f, "view"))}</ul>
         )}
       </div>
     </div>
@@ -669,6 +693,8 @@ export default function ResolveConflictsView({
                     ? templateDisplayName(selectedFile.file_path)
                     : isConfigFile(selectedFile.file_path)
                       ? "Project config"
+                    : isSavedViewFile(selectedFile.file_path)
+                      ? pathLeafName(selectedFile.file_path)
                       : caseMetaByPath[selectedFile.file_path]?.title ||
                         caseMetaFromPath(selectedFile.file_path).title}
               </p>
