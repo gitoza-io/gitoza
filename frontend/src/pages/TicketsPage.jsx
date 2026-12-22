@@ -1082,7 +1082,7 @@ function TicketsPage({
       </div>
     ) : null;
 
-  const toolbarSearchNode = archivedViewOpen || viewsOpen ? null : openedProjectPath != null ? (
+  const toolbarSearchNode = archivedViewOpen ? null : openedProjectPath != null ? (
       <div className="flex min-w-0 max-w-full items-center gap-1">
         {statusQuickFilters}
         {searchButton}
@@ -1133,9 +1133,7 @@ function TicketsPage({
       }
       sortButton={null}
       searchNode={toolbarSearchNode}
-      extraActions={viewsOpen ? (
-        <ViewsToggleButton isOpen onClick={handleViewsClick} />
-      ) : openedProjectPath ? null : archivedButton}
+      extraActions={openedProjectPath ? null : archivedButton}
       onBeforeAction={searchOpen ? handleCloseSearch : undefined}
     />
   );

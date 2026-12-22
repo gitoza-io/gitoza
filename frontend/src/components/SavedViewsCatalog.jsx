@@ -66,11 +66,10 @@ export default function SavedViewsCatalog({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <HiddenViewBanner
-        label="Team views"
+        label="Team filters"
         tooltip="Saved team filters. Click a name to inspect it, or use Open to apply it in search."
       />
-      <div className="flex items-center justify-between px-2 py-1.5">
-        <p className="text-xs font-medium text-ink">Saved filters</p>
+      <div className="flex items-center justify-end px-2 py-1.5">
         <button
           type="button"
           onClick={onAdd}

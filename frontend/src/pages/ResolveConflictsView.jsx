@@ -600,7 +600,7 @@ export default function ResolveConflictsView({
       </div>
       <div>
         <div className="shrink-0 px-2 py-1 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          Views
+          Team filters
         </div>
         {viewFiles.length === 0 ? (
           <p className="px-2 py-1 text-sm text-slate-500 dark:text-slate-400">{CONFLICT_NO_VIEWS}</p>

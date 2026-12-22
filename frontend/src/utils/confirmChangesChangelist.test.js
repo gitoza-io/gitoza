@@ -90,7 +90,7 @@ describe("buildConfirmChangelistEntries", () => {
     });
   });
 
-  it("includes a Views section labeled by name", () => {
+  it("includes a Team filters section labeled by name", () => {
     const path = ".gitoza/views/V-ABC123.md";
     const entries = buildConfirmChangelistEntries({
       viewFiles: [path],
@@ -99,7 +99,7 @@ describe("buildConfirmChangelistEntries", () => {
     expect(entries[0]).toMatchObject({
       kind: "sectionHeader",
       sectionId: "views",
-      title: "Views",
+      title: "Team filters",
       count: 1,
     });
     expect(entries[1]).toMatchObject({

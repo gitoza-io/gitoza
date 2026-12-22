@@ -363,7 +363,7 @@ export function buildConfirmChangelistEntries({
 
   const views = [...viewFiles].map(normalizePath).filter(isSavedViewPath).sort();
   if (views.length > 0) {
-    entries.push(sectionHeader("views", "Views", views.length));
+    entries.push(sectionHeader("views", "Team filters", views.length));
     for (const path of views) {
       const id = savedViewIdFromPath(path) || path;
       const name = (viewMetaByPath[path]?.name || id).trim() || id;

@@ -719,23 +719,17 @@ function TestRepository({
       }
       sortButton={null}
       searchNode={
-        viewsOpen ? null : (
-          <div className="flex items-center gap-1">
-            {searchButton}
-            {viewsButton}
-          </div>
-        )
+        <div className="flex items-center gap-1">
+          {searchButton}
+          {viewsButton}
+        </div>
       }
       extraActions={
-        viewsOpen ? (
-          viewsButton
-        ) : (
-          <>
-            {importButton}
-            {exportButton}
-            {archivedButton}
-          </>
-        )
+        <>
+          {importButton}
+          {exportButton}
+          {archivedButton}
+        </>
       }
       onBeforeAction={searchOpen ? handleCloseSearch : undefined}
     />

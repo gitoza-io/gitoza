@@ -34,7 +34,7 @@ export const CONFLICT_NO_TICKETS = "No tickets need review.";
 export const CONFLICT_NO_WIKI = "No wiki pages need review.";
 export const CONFLICT_NO_TEMPLATES = "No templates need review.";
 export const CONFLICT_NO_CONFIG = "No project settings need review.";
-export const CONFLICT_NO_VIEWS = "No saved views need review.";
+export const CONFLICT_NO_VIEWS = "No team filters need review.";
 
 export const CONFLICT_OVERLAPPING_FOUND = "Overlapping changes were found.";
 export const CONFLICT_SAVE_FAILED = "Could not save your choices. Please try again.";
