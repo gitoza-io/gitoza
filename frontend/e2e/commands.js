@@ -185,6 +185,7 @@ export function handleCommand(state, cmd, args = {}) {
         entity: payload.entity,
         project: payload.project ?? null,
         filters: payload.filters || {},
+        body: payload.body ?? "",
       };
       state.savedViews = [...(state.savedViews ?? []), view];
       return view;

@@ -42,6 +42,8 @@ pub struct SavedView {
     pub project: Option<String>,
     /// Flat filter map: scalars as strings, `tags` as a string array.
     pub filters: IndexMap<String, JsonValue>,
+    #[serde(default)]
+    pub body: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,6 +59,8 @@ pub struct SavedViewWritePayload {
     pub project: Option<String>,
     #[serde(default)]
     pub filters: IndexMap<String, JsonValue>,
+    #[serde(default)]
+    pub body: String,
 }
 
 pub(crate) fn is_saved_view_path(path: &str) -> bool {
@@ -207,6 +211,18 @@ fn is_view_meta_key(key: &str) -> bool {
         .any(|k| k.eq_ignore_ascii_case(key.trim()))
 }
 
+fn markdown_body_after_front_matter(raw: &str) -> String {
+    let stripped = raw.trim_start();
+    if !stripped.starts_with("---") {
+        return String::new();
+    }
+    let rest = &stripped[3..];
+    match rest.find("\n---") {
+        Some(idx) => rest[idx + 4..].trim_start().to_string(),
+        None => String::new(),
+    }
+}
+
 pub(crate) fn parse_saved_view_raw(file_path: &str, raw: &str) -> Result<SavedView> {
     let file_path = validate_saved_view_file_path(file_path).map_err(|e| anyhow!(e))?;
     let id = view_id_from_path(&file_path).ok_or_else(|| anyhow!("Invalid saved view path"))?;
@@ -265,6 +281,7 @@ pub(crate) fn parse_saved_view_raw(file_path: &str, raw: &str) -> Result<SavedVi
         entity,
         project,
         filters,
+        body: markdown_body_after_front_matter(raw),
     })
 }
 
@@ -347,15 +364,13 @@ fn normalize_write_payload(payload: &SavedViewWritePayload) -> Result<SavedViewW
             filters.insert(key.to_string(), JsonValue::String(scalar));
         }
     }
-    if filters.is_empty() {
-        return Err("Saved view needs at least one filter".to_string());
-    }
 
     Ok(SavedViewWritePayload {
         name,
         entity,
         project,
         filters,
+        body: payload.body.clone(),
     })
 }
 
@@ -425,7 +440,7 @@ pub(crate) fn write_saved_view_file(
         std::fs::create_dir_all(parent)?;
     }
     let fm = front_matter_for_view(&payload);
-    crate::write_full_yaml(&full, &fm, "")?;
+    crate::write_full_yaml(&full, &fm, &payload.body)?;
     read_saved_view(repo_path, &file_path)
 }
 
@@ -489,6 +504,7 @@ mod tests {
                     JsonValue::Array(vec![JsonValue::String("smoke".to_string())]),
                 ),
             ]),
+            body: String::new(),
         };
         let created = create_saved_view_on_disk(&repo, &payload).unwrap();
         assert!(created.file_path.starts_with(VIEWS_PREFIX));
@@ -510,6 +526,59 @@ mod tests {
         assert_eq!(listed.len(), 1);
         delete_saved_view_on_disk(&repo, &created.file_path).unwrap();
         assert!(list_saved_views_from_disk(&repo).unwrap().is_empty());
+        let _ = fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn parse_and_write_markdown_body() {
+        let repo = temp_repo();
+        let payload = SavedViewWritePayload {
+            name: "Sprint notes".to_string(),
+            entity: "tickets".to_string(),
+            project: None,
+            filters: IndexMap::from([(
+                "status".to_string(),
+                JsonValue::String("open".to_string()),
+            )]),
+            body: "Open work for this sprint.\n\nKeep the board current.".to_string(),
+        };
+        let created = create_saved_view_on_disk(&repo, &payload).unwrap();
+        assert_eq!(created.body.trim(), payload.body);
+        let raw = fs::read_to_string(repo.join(&created.file_path)).unwrap();
+        assert!(raw.contains("Open work for this sprint."));
+        let parsed = parse_saved_view_raw(&created.file_path, &raw).unwrap();
+        assert_eq!(parsed.body.trim(), payload.body);
+        let _ = fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn create_allows_named_view_with_no_filters() {
+        let repo = temp_repo();
+        let payload = SavedViewWritePayload {
+            name: "New team filter".to_string(),
+            entity: "tickets".to_string(),
+            project: None,
+            filters: IndexMap::new(),
+            body: String::new(),
+        };
+        let created = create_saved_view_on_disk(&repo, &payload).unwrap();
+        assert_eq!(created.name, "New team filter");
+        assert!(created.filters.is_empty());
+        let updated = write_saved_view_file(
+            &repo,
+            &created.file_path,
+            &SavedViewWritePayload {
+                name: "New team filter".to_string(),
+                entity: "cases".to_string(),
+                project: Some("demo".to_string()),
+                filters: IndexMap::new(),
+                body: "Cases only".to_string(),
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.entity, "cases");
+        assert!(updated.filters.is_empty());
+        assert_eq!(updated.body.trim(), "Cases only");
         let _ = fs::remove_dir_all(&repo);
     }
 }

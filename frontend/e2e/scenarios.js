@@ -128,6 +128,7 @@ function workspaceFixture({ workplaceMode = "baseline", pendingSync = false } = 
         entity: "tickets",
         project: null,
         filters: { status: "open", sprint: "33" },
+        body: "",
       },
       {
         id: "V-SMOKE1",
@@ -136,6 +137,7 @@ function workspaceFixture({ workplaceMode = "baseline", pendingSync = false } = 
         entity: "cases",
         project: null,
         filters: { priority: "high" },
+        body: "",
       },
     ],
     repoStatus: repoStatus(workplaceMode),

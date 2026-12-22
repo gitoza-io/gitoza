@@ -124,7 +124,6 @@ function TicketsPage({
   const [archivedViewOpen, setArchivedViewOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const [selectedViewPath, setSelectedViewPath] = useState(null);
-  const [creatingView, setCreatingView] = useState(false);
   const personalSaves = usePersonalSavedSearches(activeRepoSlug, "tickets");
   const teamViews = useTeamSavedViews(activeRepoSlug);
   const [projectTree, setProjectTree] = useState([]);
@@ -313,7 +312,6 @@ function TicketsPage({
     }
     setViewsOpen(false);
     setSelectedViewPath(null);
-    setCreatingView(false);
     setSearchOpen(true);
   }, [searchOpen, handleCloseSearch]);
 
@@ -321,7 +319,6 @@ function TicketsPage({
     if (viewsOpen) {
       setViewsOpen(false);
       setSelectedViewPath(null);
-      setCreatingView(false);
       return;
     }
     if (searchOpen) handleCloseSearch();
@@ -337,8 +334,18 @@ function TicketsPage({
   const closeViewsCatalog = useCallback(() => {
     setViewsOpen(false);
     setSelectedViewPath(null);
-    setCreatingView(false);
   }, []);
+
+  const handleAddTeamFilter = useCallback(async () => {
+    const created = await teamViews.createView({
+      name: "New team filter",
+      entity: "tickets",
+      project: null,
+      filters: {},
+      body: "",
+    });
+    if (created?.file_path) setSelectedViewPath(created.file_path);
+  }, [teamViews]);
 
   const handleGotoSavedView = useCallback(
     (view) => {
@@ -663,7 +670,6 @@ function TicketsPage({
     const chips = pendingApplySavedView.chips || [];
     setViewsOpen(false);
     setSelectedViewPath(null);
-    setCreatingView(false);
     setArchivedViewOpen(false);
     if (pendingApplySavedView.project) {
       const dir = `${TICKETS_ROOT}/${pendingApplySavedView.project}`;
@@ -829,7 +835,6 @@ function TicketsPage({
     if (searchOpen) handleCloseSearch();
     setViewsOpen(false);
     setSelectedViewPath(null);
-    setCreatingView(false);
     setOpenedProjectPath(null);
     setCreatingProject(false);
     clearTicketSelection();
@@ -1255,13 +1260,11 @@ function TicketsPage({
                 ticketsEnabled={ticketsModuleEnabled}
                 casesEnabled={casesModuleEnabled}
                 onSelect={(view) => {
-                  setCreatingView(false);
                   setSelectedViewPath(view.file_path);
                 }}
                 onGoto={handleGotoSavedView}
                 onAdd={() => {
-                  setSelectedViewPath(null);
-                  setCreatingView(true);
+                  void handleAddTeamFilter();
                 }}
               />
             ) : (
@@ -1286,30 +1289,23 @@ function TicketsPage({
       storageKeys={{ sidebarWidth: "tickets.col.sidebarWidth" }}
       sidebarColumn={listColumn}
       detailColumn={
-        viewsOpen && (creatingView || selectedView) ? (
+        viewsOpen && selectedView ? (
           <SavedViewDetailPanel
             view={selectedView}
-            creating={creatingView}
             repoSlug={activeRepoSlug}
             ticketsEnabled={ticketsModuleEnabled}
             casesEnabled={casesModuleEnabled}
             reviewEnabled={reviewEnabled}
             ticketFilterOptions={ticketFilterOptions}
             onSave={async (payload) => {
-              if (creatingView) {
-                const created = await teamViews.createView(payload);
-                setCreatingView(false);
-                setSelectedViewPath(created.file_path);
-              } else if (selectedView) {
-                await teamViews.updateView(selectedView.file_path, payload);
-              }
+              if (!selectedView) return;
+              await teamViews.updateView(selectedView.file_path, payload);
             }}
             onDelete={async (view) => {
               await teamViews.removeView(view.file_path);
               setSelectedViewPath(null);
             }}
             onGoto={handleGotoSavedView}
-            onCancelCreate={() => setCreatingView(false)}
           />
         ) : selectedPath || !(selectedFolderPath && selectedProject && !archivedViewOpen) ? (
           <TicketEditorPanel

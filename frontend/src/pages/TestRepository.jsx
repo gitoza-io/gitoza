@@ -129,7 +129,6 @@ function TestRepository({
   const [searchOpen, setSearchOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const [selectedViewPath, setSelectedViewPath] = useState(null);
-  const [creatingView, setCreatingView] = useState(false);
   const personalSaves = usePersonalSavedSearches(activeRepoSlug, "cases");
   const teamViews = useTeamSavedViews(activeRepoSlug);
   const selectedView = (teamViews.views || []).find((v) => v.file_path === selectedViewPath) || null;
@@ -137,8 +136,18 @@ function TestRepository({
   const closeViewsCatalog = useCallback(() => {
     setViewsOpen(false);
     setSelectedViewPath(null);
-    setCreatingView(false);
   }, []);
+
+  const handleAddTeamFilter = useCallback(async () => {
+    const created = await teamViews.createView({
+      name: "New team filter",
+      entity: "cases",
+      project: null,
+      filters: {},
+      body: "",
+    });
+    if (created?.file_path) setSelectedViewPath(created.file_path);
+  }, [teamViews]);
 
   const handleGotoSavedView = useCallback(
     (view) => {
@@ -504,7 +513,6 @@ function TestRepository({
       onCloseArchivedView?.();
       setViewsOpen(false);
       setSelectedViewPath(null);
-      setCreatingView(false);
       setSearchOpen(true);
     }
   }, [searchOpen, handleCloseSearch, onCloseArchivedView]);
@@ -513,7 +521,6 @@ function TestRepository({
     if (viewsOpen) {
       setViewsOpen(false);
       setSelectedViewPath(null);
-      setCreatingView(false);
       return;
     }
     handleCloseSearch();
@@ -536,7 +543,6 @@ function TestRepository({
     const chips = pendingApplySavedView.chips || [];
     setViewsOpen(false);
     setSelectedViewPath(null);
-    setCreatingView(false);
     if (pendingApplySavedView.project) {
       if (!(tree || []).length) return;
       const match = (tree || []).find((n) => {
@@ -563,7 +569,6 @@ function TestRepository({
       handleCloseSearch();
       setViewsOpen(false);
       setSelectedViewPath(null);
-      setCreatingView(false);
       onOpenArchivedView?.();
     }
   }, [archivedViewOpen, onOpenArchivedView, onCloseArchivedView, handleCloseSearch]);
@@ -819,13 +824,11 @@ function TestRepository({
       ticketsEnabled={ticketsModuleEnabled}
       casesEnabled={casesModuleEnabled}
       onSelect={(view) => {
-        setCreatingView(false);
         setSelectedViewPath(view.file_path);
       }}
       onGoto={handleGotoSavedView}
       onAdd={() => {
-        setSelectedViewPath(null);
-        setCreatingView(true);
+        void handleAddTeamFilter();
       }}
     />
   ) : searchOpen ? (
@@ -956,30 +959,23 @@ function TestRepository({
     />
   );
 
-  const detailColumn = viewsOpen && (creatingView || selectedView) ? (
+  const detailColumn = viewsOpen && selectedView ? (
     <SavedViewDetailPanel
       view={selectedView}
-      creating={creatingView}
       repoSlug={activeRepoSlug}
       ticketsEnabled={ticketsModuleEnabled}
       casesEnabled={casesModuleEnabled}
       reviewEnabled={reviewEnabled}
       caseFilterOptions={filterOptions}
       onSave={async (payload) => {
-        if (creatingView) {
-          const created = await teamViews.createView(payload);
-          setCreatingView(false);
-          setSelectedViewPath(created.file_path);
-        } else if (selectedView) {
-          await teamViews.updateView(selectedView.file_path, payload);
-        }
+        if (!selectedView) return;
+        await teamViews.updateView(selectedView.file_path, payload);
       }}
       onDelete={async (view) => {
         await teamViews.removeView(view.file_path);
         setSelectedViewPath(null);
       }}
       onGoto={handleGotoSavedView}
-      onCancelCreate={() => setCreatingView(false)}
     />
   ) : importModeOpen ? (
     <CsvImportPanel
