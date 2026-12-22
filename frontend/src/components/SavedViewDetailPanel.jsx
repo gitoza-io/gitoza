@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Check, ClipboardCopy } from "lucide-react";
+import { Check, ClipboardCopy } from "lucide-react";
 import DetailPanel from "./DetailPanel";
 import DetailPlainTitle from "./DetailPlainTitle";
 import MetadataMoreFields from "./MetadataMoreFields";
@@ -72,8 +72,6 @@ export default function SavedViewDetailPanel({
   ticketFilterOptions: ticketFilterOptionsProp = null,
   caseFilterOptions: caseFilterOptionsProp = null,
   onSave,
-  onDelete,
-  onGoto,
 }) {
   const [name, setName] = useState(view?.name || "");
   const [entity, setEntity] = useState(view?.entity === "cases" ? "cases" : "tickets");
@@ -291,21 +289,6 @@ export default function SavedViewDetailPanel({
           placeholder="New team filter"
           aria-label="Team filter name"
         />
-        <button
-          type="button"
-          onClick={() => onGoto?.(view)}
-          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-list-hover dark:text-indigo-400"
-        >
-          <ArrowUpRight className="h-3.5 w-3.5" />
-          Open
-        </button>
-        <button
-          type="button"
-          onClick={() => onDelete?.(view)}
-          className="rounded border border-border px-3 py-1.5 text-xs text-red-600"
-        >
-          Delete
-        </button>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <div className="flex items-center gap-0.5">

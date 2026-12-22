@@ -1,4 +1,6 @@
-import { ArrowUpRight, Plus } from "lucide-react";
+import { useCallback, useState } from "react";
+import { ArrowUpRight, Plus, Trash2 } from "lucide-react";
+import ContextMenu from "./ContextMenu";
 import SidebarRow from "./SidebarRow";
 import Tooltip from "./Tooltip";
 
@@ -15,7 +17,14 @@ function groupViews(views, { ticketsEnabled, casesEnabled }) {
   return { tickets, cases };
 }
 
-function ViewGroup({ title, items, selectedPath, onSelect, onGoto }) {
+function isEditableTarget(target) {
+  if (!target || typeof target.closest !== "function") return false;
+  return Boolean(
+    target.closest("input, textarea, select, [contenteditable='true'], [contenteditable='']"),
+  );
+}
+
+function ViewGroup({ title, items, selectedPath, onSelect, onGoto, onRowContextMenu }) {
   if (!items.length) return null;
   return (
     <div className="mb-2">
@@ -28,6 +37,7 @@ function ViewGroup({ title, items, selectedPath, onSelect, onGoto }) {
             <SidebarRow
               selected={selectedPath === view.file_path}
               onClick={() => onSelect?.(view)}
+              onContextMenu={(e) => onRowContextMenu?.(e, view)}
               label={<span className="truncate text-sm">{view.name}</span>}
               right={
                 <button
@@ -59,12 +69,80 @@ export default function SavedViewsCatalog({
   onSelect,
   onGoto,
   onAdd,
+  onDelete,
 }) {
   const grouped = groupViews(views, { ticketsEnabled, casesEnabled });
   const empty = grouped.tickets.length === 0 && grouped.cases.length === 0;
+  const [contextMenu, setContextMenu] = useState(null);
+
+  const closeMenu = useCallback(() => setContextMenu(null), []);
+
+  const confirmDelete = useCallback(
+    (view) => {
+      if (!view || typeof onDelete !== "function") return;
+      const name = String(view.name || "this team filter").trim() || "this team filter";
+      const ok = window.confirm(`Delete team filter "${name}"? This cannot be undone.`);
+      if (!ok) return;
+      void onDelete(view);
+    },
+    [onDelete],
+  );
+
+  const openRowMenu = useCallback(
+    (e, view) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelect?.(view);
+      setContextMenu({ x: e.clientX, y: e.clientY, view });
+    },
+    [onSelect],
+  );
+
+  const openEmptyMenu = useCallback((e) => {
+    if (e.target.closest?.("[role='button']")) return;
+    e.preventDefault();
+    setContextMenu({ x: e.clientX, y: e.clientY, view: null });
+  }, []);
+
+  const handleCatalogKeyDown = useCallback(
+    (e) => {
+      if (e.key !== "Delete") return;
+      if (!selectedPath || isEditableTarget(e.target)) return;
+      const view = (views || []).find((item) => item.file_path === selectedPath);
+      if (!view) return;
+      e.preventDefault();
+      confirmDelete(view);
+    },
+    [confirmDelete, selectedPath, views],
+  );
+
+  const menuItems = contextMenu?.view
+    ? [
+        {
+          icon: ArrowUpRight,
+          label: "Open",
+          onClick: () => onGoto?.(contextMenu.view),
+        },
+        {
+          icon: Trash2,
+          label: "Delete",
+          variant: "danger",
+          onClick: () => confirmDelete(contextMenu.view),
+        },
+      ]
+    : [
+        {
+          icon: Plus,
+          label: "Add",
+          onClick: () => onAdd?.(),
+        },
+      ];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      onKeyDown={handleCatalogKeyDown}
+    >
       <div className="grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-amber-200 bg-amber-100 px-2 py-1.5 dark:border-amber-700/50 dark:bg-amber-900/50">
         <span aria-hidden />
         <Tooltip
@@ -86,7 +164,10 @@ export default function SavedViewsCatalog({
           </button>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-2 pt-1">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto pb-2 pt-1"
+        onContextMenu={openEmptyMenu}
+      >
         {empty ? (
           <p className="px-3 py-2 text-xs text-muted">No team filters yet.</p>
         ) : (
@@ -97,6 +178,7 @@ export default function SavedViewsCatalog({
               selectedPath={selectedPath}
               onSelect={onSelect}
               onGoto={onGoto}
+              onRowContextMenu={openRowMenu}
             />
             <ViewGroup
               title="Tests"
@@ -104,10 +186,18 @@ export default function SavedViewsCatalog({
               selectedPath={selectedPath}
               onSelect={onSelect}
               onGoto={onGoto}
+              onRowContextMenu={openRowMenu}
             />
           </>
         )}
       </div>
+      <ContextMenu
+        open={Boolean(contextMenu)}
+        x={contextMenu?.x ?? 0}
+        y={contextMenu?.y ?? 0}
+        onClose={closeMenu}
+        items={menuItems}
+      />
     </div>
   );
 }

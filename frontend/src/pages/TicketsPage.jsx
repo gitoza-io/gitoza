@@ -1266,6 +1266,10 @@ function TicketsPage({
                 onAdd={() => {
                   void handleAddTeamFilter();
                 }}
+                onDelete={async (view) => {
+                  await teamViews.removeView(view.file_path);
+                  if (selectedViewPath === view.file_path) setSelectedViewPath(null);
+                }}
               />
             ) : (
               treeBody
@@ -1301,11 +1305,6 @@ function TicketsPage({
               if (!selectedView) return;
               await teamViews.updateView(selectedView.file_path, payload);
             }}
-            onDelete={async (view) => {
-              await teamViews.removeView(view.file_path);
-              setSelectedViewPath(null);
-            }}
-            onGoto={handleGotoSavedView}
           />
         ) : selectedPath || !(selectedFolderPath && selectedProject && !archivedViewOpen) ? (
           <TicketEditorPanel

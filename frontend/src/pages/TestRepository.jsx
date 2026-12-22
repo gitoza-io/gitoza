@@ -830,6 +830,10 @@ function TestRepository({
       onAdd={() => {
         void handleAddTeamFilter();
       }}
+      onDelete={async (view) => {
+        await teamViews.removeView(view.file_path);
+        if (selectedViewPath === view.file_path) setSelectedViewPath(null);
+      }}
     />
   ) : searchOpen ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -971,11 +975,6 @@ function TestRepository({
         if (!selectedView) return;
         await teamViews.updateView(selectedView.file_path, payload);
       }}
-      onDelete={async (view) => {
-        await teamViews.removeView(view.file_path);
-        setSelectedViewPath(null);
-      }}
-      onGoto={handleGotoSavedView}
     />
   ) : importModeOpen ? (
     <CsvImportPanel
