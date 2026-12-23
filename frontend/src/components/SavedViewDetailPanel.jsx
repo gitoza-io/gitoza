@@ -3,22 +3,18 @@ import { Check, ClipboardCopy, X } from "lucide-react";
 import DetailPanel from "./DetailPanel";
 import DetailPlainTitle from "./DetailPlainTitle";
 import SavedViewAddFilter from "./SavedViewAddFilter";
+import SavedViewFilterValuePicker from "./SavedViewFilterValuePicker";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
 import MarkdownEditorChrome from "./MarkdownEditorChrome";
 import MarkdownToolbar from "./MarkdownToolbar";
 import StickyThenScroll from "./StickyThenScroll";
 import Tooltip from "./Tooltip";
-import TagsInput from "./TagsInput";
-import AssigneeInput from "./AssigneeInput";
 import {
-  METADATA_EDIT_INPUT_CLS,
-  METADATA_EDIT_INPUT_DEFAULT_CLS,
   METADATA_VALUE_CLS,
   METADATA_VALUE_DEFAULT_CLS,
   MetadataEnumChip,
   MetadataInlineEditChip,
 } from "./MetadataField";
-import { ASSIGNED_TO_ME, ASSIGNED_TO_ME_LABEL } from "../constants/assignee";
 import { DEBOUNCE_MS } from "../constants/autoSave";
 import {
   getCaseFilters,
@@ -35,26 +31,14 @@ import {
   filterKeyForSearchKey,
   normalizeSavedViewDraft,
   retainFiltersForEntity,
+  retainShownFilterKeys,
   savedViewMoreFieldItems,
+  savedViewSetFilterKeys,
   searchKeysForViewEntity,
   visibleSavedViewFilterKeys,
 } from "../utils/savedViewDetailModel";
 import { savedViewAddFilterCommit } from "../utils/savedViewAddFilter";
-
-function optionsForKey(keyDef, filterOptions) {
-  const special = (keyDef.specialOptions ?? []).map((opt) => ({
-    value: opt.value,
-    label: opt.label || opt.value,
-  }));
-  if (keyDef.options) return [...special, ...keyDef.options];
-  if (keyDef.filterKey && filterOptions?.[keyDef.filterKey]) {
-    return [
-      ...special,
-      ...filterOptions[keyDef.filterKey].map((v) => ({ value: v, label: v })),
-    ];
-  }
-  return special;
-}
+import { savedViewFilterDisplayValue } from "../utils/savedViewFilterValue";
 
 function tagsFromFilters(filters) {
   const raw = filters?.tags;
@@ -102,6 +86,8 @@ export default function SavedViewDetailPanel({
   const [entity, setEntity] = useState(view?.entity === "cases" ? "cases" : "tickets");
   const [project, setProject] = useState(view?.project || "");
   const [filters, setFilters] = useState(() => ({ ...(view?.filters || {}) }));
+  const [shownFilterKeys, setShownFilterKeys] = useState(() => savedViewSetFilterKeys(view?.filters || {}));
+  const [projectShown, setProjectShown] = useState(() => Boolean(String(view?.project || "").trim()));
   const [body, setBody] = useState(view?.body || "");
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState(false);
@@ -149,7 +135,9 @@ export default function SavedViewDetailPanel({
     setName(view.name || "");
     setEntity(view.entity === "cases" ? "cases" : "tickets");
     setProject(view.project || "");
+    setProjectShown(Boolean(String(view.project || "").trim()));
     setFilters({ ...(view.filters || {}) });
+    setShownFilterKeys(savedViewSetFilterKeys(view.filters || {}));
     setBody(view.body || "");
     setError("");
     setEditingField(null);
@@ -245,14 +233,15 @@ export default function SavedViewDetailPanel({
     entity,
     filters,
     searchKeys,
+    forceShow: shownFilterKeys,
   });
   const moreFieldItems = savedViewMoreFieldItems({
     entity,
     project,
     filters,
     searchKeys,
+    forceShow: [...shownFilterKeys, ...(projectShown ? ["project"] : [])],
   });
-  const showProject = Boolean(String(project || "").trim());
 
   const setFilterValue = (filterKey, value) => {
     setFilters((prev) => {
@@ -273,10 +262,13 @@ export default function SavedViewDetailPanel({
   const removeFilterKey = (filterKey) => {
     if (filterKey === "project") {
       setProject("");
+      setProjectShown(false);
     } else if (filterKey === "tags") {
       setFilterValue("tags", []);
+      setShownFilterKeys((prev) => prev.filter((key) => key !== "tags"));
     } else {
       setFilterValue(filterKey, "");
+      setShownFilterKeys((prev) => prev.filter((key) => key !== filterKey));
     }
     if (editingField === filterKey) setEditingField(null);
   };
@@ -285,15 +277,23 @@ export default function SavedViewDetailPanel({
     const nextEntity = next === "cases" ? "cases" : "tickets";
     setEntity(nextEntity);
     setFilters((prev) => retainFiltersForEntity(prev, nextEntity));
+    setShownFilterKeys((prev) => retainShownFilterKeys(prev, nextEntity));
   };
 
   const handleAddFilterCommit = (key, value) => {
     if (key === "project") {
       const next = String(value ?? "").trim();
-      if (next) setProject(next);
+      if (next) {
+        setProject(next);
+        setProjectShown(true);
+      }
       return;
     }
     setFilters((prev) => savedViewAddFilterCommit(key, value, prev).filters);
+    const filterKey = key === "tag" || key === "tags" ? "tags" : String(key ?? "").trim();
+    if (filterKey) {
+      setShownFilterKeys((prev) => (prev.includes(filterKey) ? prev : [...prev, filterKey]));
+    }
   };
 
   const onCopyId = async () => {
@@ -355,16 +355,37 @@ export default function SavedViewDetailPanel({
         onChange={handleEntityChange}
         formatDisplay={(v) => (v === "cases" ? "Tests" : "Tickets")}
       />
-      {showProject ? (
+      {projectShown ? (
         <RemovableFilterChip label="Project" onRemove={() => removeFilterKey("project")}>
-          <MetadataEnumChip
+          <MetadataInlineEditChip
             label="Project"
-            value={project}
             className="pr-5"
-            options={[...projectOptions, { value: "", label: "All projects" }]}
-            onChange={(next) => setProject(next || "")}
-            formatDisplay={(v) => v || "All projects"}
-          />
+            display={
+              project ? (
+                <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
+                  {project}
+                </span>
+              ) : null
+            }
+            emptyDisplay="add"
+            editing={editingField === "project" ? true : undefined}
+            onEditingChange={(next) => {
+              if (!next) {
+                if (editingField === "project") setEditingField(null);
+                void flush();
+              }
+            }}
+          >
+            {({ close }) => (
+              <SavedViewFilterValuePicker
+                keyDef={{ key: "project", label: "Project", type: "enum" }}
+                value={project}
+                projectOptions={projectOptions}
+                onChange={(next) => setProject(String(next ?? "").trim())}
+                close={close}
+              />
+            )}
+          </MetadataInlineEditChip>
         </RemovableFilterChip>
       ) : null}
       {visibleFilterKeys.map((filterKey) => {
@@ -374,139 +395,60 @@ export default function SavedViewDetailPanel({
           type: "param-field",
         };
         const chipLabel = keyDef.label || (filterKey === "tags" ? "Tag" : filterKey);
-        let chip = null;
-        if (filterKey === "tags" || keyDef.type === "tag") {
-          const tags = tagsFromFilters(filters);
-          chip = (
-            <MetadataInlineEditChip
-              label={chipLabel}
-              className="min-w-[12rem] pr-5"
-              display={
-                tags.length ? (
-                  <div className="flex flex-wrap items-center gap-1">
-                    {tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                ) : null
-              }
-              emptyDisplay="add"
-              editing={editingField === filterKey ? true : undefined}
-              onEditingChange={(next) => {
-                if (!next) {
-                  if (editingField === filterKey) setEditingField(null);
-                  void flush();
-                }
-              }}
-            >
-              <TagsInput
-                value={tags}
-                onChange={(next) => setFilterValue("tags", next)}
-                options={filterOptions.tags ?? []}
-                embedded
-              />
-            </MetadataInlineEditChip>
-          );
-        } else if (keyDef.type === "user" || filterKey === "assigned_to") {
-          const current = String(filters[filterKey] ?? "");
-          const display =
-            current === ASSIGNED_TO_ME
-              ? ASSIGNED_TO_ME_LABEL
-              : current;
-          chip = (
-            <MetadataInlineEditChip
-              label={chipLabel}
-              className="pr-5"
-              display={
-                display ? (
-                  <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
-                    {display}
-                  </span>
-                ) : null
-              }
-              emptyDisplay="add"
-              editing={editingField === filterKey ? true : undefined}
-              onEditingChange={(next) => {
-                if (!next) {
-                  if (editingField === filterKey) setEditingField(null);
-                  void flush();
-                }
-              }}
-            >
-              {({ close }) => (
-                <AssigneeInput
-                  value={current}
-                  onChange={(next) => setFilterValue(filterKey, next)}
-                  suggestions={filterOptions.assigned_to ?? filterOptions.updated_by ?? []}
-                  placeholder={chipLabel}
-                  specialOptions={keyDef.specialOptions ?? []}
-                  onBlur={close}
-                  embedded
-                />
-              )}
-            </MetadataInlineEditChip>
-          );
-        } else if (keyDef.type === "enum" && (keyDef.options || keyDef.filterKey || keyDef.specialOptions)) {
-          const options = optionsForKey(keyDef, filterOptions);
-          const current = String(filters[filterKey] ?? "");
-          chip = (
-            <MetadataEnumChip
-              label={chipLabel}
-              value={current}
-              className="pr-5"
-              options={options}
-              onChange={(next) => setFilterValue(filterKey, next)}
-              formatDisplay={(v, active) => {
-                if (!v) return `+ ${chipLabel}`;
-                return active?.label || v;
-              }}
-            />
-          );
-        } else {
-          const current = String(filters[filterKey] ?? "");
-          chip = (
-            <MetadataInlineEditChip
-              label={chipLabel}
-              className="pr-5"
-              display={
-                current ? (
-                  <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
-                    {current}
-                  </span>
-                ) : null
-              }
-              emptyDisplay="add"
-              editing={editingField === filterKey ? true : undefined}
-              onEditingChange={(next) => {
-                if (!next) {
-                  if (editingField === filterKey) setEditingField(null);
-                  void flush();
-                }
-              }}
-            >
-              {({ close }) => (
-                <input
-                  value={current}
-                  onChange={(e) => setFilterValue(filterKey, e.target.value)}
-                  onBlur={close}
-                  className={`${METADATA_EDIT_INPUT_CLS} ${METADATA_EDIT_INPUT_DEFAULT_CLS} w-full max-w-none`}
-                />
-              )}
-            </MetadataInlineEditChip>
-          );
-        }
+        const isTags = filterKey === "tags" || keyDef.type === "tag";
+        const tags = isTags ? tagsFromFilters(filters) : [];
+        const current = isTags ? "" : String(filters[filterKey] ?? "");
+        const displayText = isTags
+          ? ""
+          : savedViewFilterDisplayValue(keyDef, current) || current;
         return (
           <RemovableFilterChip
             key={filterKey}
             label={chipLabel}
-            onRemove={() => removeFilterKey(filterKey === "tags" || keyDef.type === "tag" ? "tags" : filterKey)}
+            onRemove={() => removeFilterKey(isTags ? "tags" : filterKey)}
           >
-            {chip}
+            <MetadataInlineEditChip
+              label={chipLabel}
+              className={isTags ? "min-w-[12rem] pr-5" : "pr-5"}
+              display={
+                isTags ? (
+                  tags.length ? (
+                    <div className="flex flex-wrap items-center gap-1">
+                      {tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${getTagColorClass(tag)}`}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null
+                ) : displayText ? (
+                  <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
+                    {displayText}
+                  </span>
+                ) : null
+              }
+              emptyDisplay="add"
+              editing={editingField === filterKey ? true : undefined}
+              onEditingChange={(next) => {
+                if (!next) {
+                  if (editingField === filterKey) setEditingField(null);
+                  void flush();
+                }
+              }}
+            >
+              {({ close }) => (
+                <SavedViewFilterValuePicker
+                  keyDef={keyDef}
+                  value={isTags ? tags : current}
+                  filterOptions={filterOptions}
+                  onChange={(next) => setFilterValue(isTags ? "tags" : filterKey, next)}
+                  close={close}
+                />
+              )}
+            </MetadataInlineEditChip>
           </RemovableFilterChip>
         );
       })}

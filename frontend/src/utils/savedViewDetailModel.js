@@ -62,6 +62,21 @@ export function savedViewSetFilterKeys(filters) {
 const TICKET_ONLY_KEYS = new Set(["type", "status", "release"]);
 const CASE_ONLY_KEYS = new Set(["approve_status", "updated_by", "automated"]);
 
+export function retainShownFilterKeys(keys, entity) {
+  const drop = entity === "cases" ? TICKET_ONLY_KEYS : CASE_ONLY_KEYS;
+  const next = [];
+  const seen = new Set();
+  for (const raw of keys || []) {
+    const key = String(raw ?? "").trim();
+    if (!key) continue;
+    const shown = key.toLowerCase() === "tag" ? "tags" : key;
+    if (drop.has(shown.toLowerCase()) || seen.has(shown)) continue;
+    seen.add(shown);
+    next.push(shown);
+  }
+  return next;
+}
+
 /**
  * Drop filter keys that do not belong after an entity switch.
  * Custom / shared keys are kept.

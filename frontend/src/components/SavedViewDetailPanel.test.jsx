@@ -38,7 +38,13 @@ function renderPanel(props = {}) {
     root.render(
       createElement(SavedViewDetailPanel, {
         view,
-        ticketFilterOptions: { statuses: ["open"], tags: ["smoke", "api"] },
+        ticketFilterOptions: {
+          statuses: ["open"],
+          tags: ["smoke", "api"],
+          assigned_to: ["ada"],
+          param_keys: ["sprint"],
+          param_values_by_key: { sprint: ["33"] },
+        },
         caseFilterOptions: {},
         onSave: vi.fn(),
         ...props,
@@ -47,8 +53,8 @@ function renderPanel(props = {}) {
   });
 }
 
-function buttonByLabel(label) {
-  return [...container.querySelectorAll("[aria-label]")].find(
+function buttonByLabel(label, root = container) {
+  return [...root.querySelectorAll("[aria-label]")].find(
     (el) => el.getAttribute("aria-label") === label,
   );
 }
@@ -57,6 +63,30 @@ function chipByAriaPrefix(prefix) {
   return [...container.querySelectorAll('[role="button"]')].find((el) =>
     String(el.getAttribute("aria-label") || "").startsWith(prefix),
   );
+}
+
+function chipByLabel(label) {
+  return [...container.querySelectorAll('[role="button"]')].find(
+    (el) => el.getAttribute("aria-label") === label,
+  );
+}
+
+function setInputValue(input, value) {
+  const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value",
+  ).set;
+  act(() => {
+    nativeInputValueSetter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+async function waitForPopover() {
+  await act(async () => {
+    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => requestAnimationFrame(r));
+  });
 }
 
 beforeEach(() => {
@@ -90,18 +120,16 @@ describe("SavedViewDetailPanel filter chips", () => {
     expect(buttonByLabel("Remove Free text filter")).toBeTruthy();
   });
 
-  it("opens the status editor without a Clear option", async () => {
+  it("opens the status editor with search and without a Clear option", async () => {
     renderPanel();
-    const chip = chipByAriaPrefix("Status:");
+    const chip = chipByLabel("Status");
     act(() => {
       chip.click();
     });
-    await act(async () => {
-      await new Promise((r) => requestAnimationFrame(r));
-      await new Promise((r) => requestAnimationFrame(r));
-    });
-    const options = [...document.querySelectorAll('[role="option"]')].map((el) =>
-      String(el.textContent || "").trim(),
+    await waitForPopover();
+    expect(document.querySelector('[aria-label="Filter value"]')).toBeTruthy();
+    const options = [...document.querySelectorAll('[aria-label="Filter values"] [role="option"]')].map(
+      (el) => String(el.textContent || "").trim(),
     );
     expect(options).toContain("Open");
     expect(options).not.toContain("Clear");
@@ -114,17 +142,14 @@ describe("SavedViewDetailPanel filter chips", () => {
       remove.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       remove.click();
     });
-    expect(chipByAriaPrefix("Status:")).toBeUndefined();
+    expect(chipByLabel("Status")).toBeUndefined();
     expect(buttonByLabel("Remove Status filter")).toBeUndefined();
-    expect(document.querySelector('[aria-label="Set Status"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Filter value"]')).toBeNull();
 
     act(() => {
       buttonByLabel("Add filter").click();
     });
-    await act(async () => {
-      await new Promise((r) => requestAnimationFrame(r));
-      await new Promise((r) => requestAnimationFrame(r));
-    });
+    await waitForPopover();
     const suggestions = [...document.querySelectorAll('[aria-label="Suggestions"] [role="option"]')].map(
       (el) => String(el.textContent || "").trim(),
     );
@@ -136,7 +161,7 @@ describe("SavedViewDetailPanel filter chips", () => {
     act(() => {
       buttonByLabel("Remove Project filter").click();
     });
-    expect(chipByAriaPrefix("Project:")).toBeUndefined();
+    expect(chipByLabel("Project")).toBeUndefined();
     expect(buttonByLabel("Remove Project filter")).toBeUndefined();
 
     act(() => {
@@ -145,5 +170,58 @@ describe("SavedViewDetailPanel filter chips", () => {
     expect(buttonByLabel("Remove Tag filter")).toBeUndefined();
     expect(container.textContent).not.toContain("smoke");
     expect(container.textContent).toContain("login");
+  });
+
+  it("keeps assigned-to and custom-field chips after the value is cleared", async () => {
+    renderPanel({
+      view: {
+        ...view,
+        filters: { assigned_to: "ada", sprint: "33" },
+      },
+    });
+
+    act(() => {
+      chipByLabel("Assigned to").click();
+    });
+    await waitForPopover();
+    const assignedInput = document.querySelector('[aria-label="Filter value"]');
+    setInputValue(assignedInput, "");
+    act(() => {
+      assignedInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(chipByLabel("Assigned to")).toBeTruthy();
+    expect(buttonByLabel("Remove Assigned to filter")).toBeTruthy();
+    expect(container.textContent).toContain("+ Assigned to");
+
+    act(() => {
+      chipByLabel("sprint").click();
+    });
+    await waitForPopover();
+    const sprintInput = document.querySelector('[aria-label="Filter value"]');
+    setInputValue(sprintInput, "");
+    act(() => {
+      sprintInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(chipByLabel("sprint")).toBeTruthy();
+    expect(buttonByLabel("Remove sprint filter")).toBeTruthy();
+  });
+
+  it("keeps the tag chip after the last tag is removed", async () => {
+    renderPanel({
+      view: {
+        ...view,
+        filters: { tags: ["smoke"] },
+      },
+    });
+    act(() => {
+      chipByLabel("Tag").click();
+    });
+    await waitForPopover();
+    act(() => {
+      buttonByLabel("Remove tag smoke", document).click();
+    });
+    expect(chipByLabel("Tag")).toBeTruthy();
+    expect(buttonByLabel("Remove Tag filter")).toBeTruthy();
+    expect(container.textContent).not.toContain("smoke");
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  retainShownFilterKeys,
   savedViewMoreFieldItems,
   searchKeysForViewEntity,
   visibleSavedViewFilterKeys,
@@ -33,5 +34,34 @@ describe("savedViewDetailModel", () => {
     expect(ids).toContain("tags");
     expect(ids).toContain("sprint");
     expect(ids).not.toContain("status");
+  });
+
+  it("keeps empty shown keys on the strip and out of add filter", () => {
+    const searchKeys = searchKeysForViewEntity("tickets", true, { param_keys: ["sprint"] });
+    const visible = visibleSavedViewFilterKeys({
+      entity: "tickets",
+      filters: {},
+      searchKeys,
+      forceShow: ["assigned_to", "sprint"],
+    });
+    expect(visible).toEqual(["assigned_to", "sprint"]);
+    const items = savedViewMoreFieldItems({
+      entity: "tickets",
+      project: "",
+      filters: {},
+      searchKeys,
+      forceShow: ["assigned_to", "sprint", "project"],
+    });
+    const ids = items.map((item) => item.id);
+    expect(ids).not.toContain("assigned_to");
+    expect(ids).not.toContain("sprint");
+    expect(ids).not.toContain("project");
+  });
+
+  it("drops ticket-only shown keys after switching to tests", () => {
+    expect(retainShownFilterKeys(["status", "assigned_to", "tags"], "cases")).toEqual([
+      "assigned_to",
+      "tags",
+    ]);
   });
 });
