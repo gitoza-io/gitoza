@@ -48,8 +48,7 @@ test("team filters catalog opens from Tickets and Test Repository", async ({ pag
   await expect(page.getByText("Active sprint")).toBeVisible();
   await expect(page.getByText("High priority tests")).toBeVisible();
   await page.getByRole("button", { name: "Add" }).click();
-  await expect(page.getByRole("heading", { name: "New team filter" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Team filter name" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Team filter name" })).toHaveText("New team filter");
 
   await page.locator('[aria-label="Open Active sprint"]').click();
   await expect(page.getByPlaceholder("priority: high · status: open · free text")).toBeVisible();
