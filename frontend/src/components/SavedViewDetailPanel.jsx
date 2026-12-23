@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ClipboardCopy } from "lucide-react";
+import { Check, ClipboardCopy, X } from "lucide-react";
 import DetailPanel from "./DetailPanel";
 import DetailPlainTitle from "./DetailPlainTitle";
 import SavedViewAddFilter from "./SavedViewAddFilter";
@@ -62,6 +62,30 @@ function tagsFromFilters(filters) {
   if (raw == null || raw === "") return [];
   const value = String(raw).trim();
   return value ? [value] : [];
+}
+
+function RemovableFilterChip({ label, onRemove, children }) {
+  return (
+    <div className="group/saved-filter relative inline-flex max-w-full self-stretch">
+      {children}
+      <button
+        type="button"
+        aria-label={`Remove ${label} filter`}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onRemove?.();
+        }}
+        className="absolute right-0.5 top-1 z-10 flex h-5 w-5 items-center justify-center rounded text-slate-400 opacity-0 transition pointer-events-none hover:bg-slate-100 hover:text-rose-600 group-hover/saved-filter:pointer-events-auto group-hover/saved-filter:opacity-100 group-focus-within/saved-filter:pointer-events-auto group-focus-within/saved-filter:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 dark:hover:bg-slate-800 dark:hover:text-rose-400"
+      >
+        <X className="h-3 w-3" strokeWidth={2} />
+      </button>
+    </div>
+  );
 }
 
 export default function SavedViewDetailPanel({
@@ -246,6 +270,17 @@ export default function SavedViewDetailPanel({
     });
   };
 
+  const removeFilterKey = (filterKey) => {
+    if (filterKey === "project") {
+      setProject("");
+    } else if (filterKey === "tags") {
+      setFilterValue("tags", []);
+    } else {
+      setFilterValue(filterKey, "");
+    }
+    if (editingField === filterKey) setEditingField(null);
+  };
+
   const handleEntityChange = (next) => {
     const nextEntity = next === "cases" ? "cases" : "tickets";
     setEntity(nextEntity);
@@ -321,13 +356,16 @@ export default function SavedViewDetailPanel({
         formatDisplay={(v) => (v === "cases" ? "Tests" : "Tickets")}
       />
       {showProject ? (
-        <MetadataEnumChip
-          label="Project"
-          value={project}
-          options={[...projectOptions, { value: "", label: "All projects" }]}
-          onChange={(next) => setProject(next || "")}
-          formatDisplay={(v) => v || "All projects"}
-        />
+        <RemovableFilterChip label="Project" onRemove={() => removeFilterKey("project")}>
+          <MetadataEnumChip
+            label="Project"
+            value={project}
+            className="pr-5"
+            options={[...projectOptions, { value: "", label: "All projects" }]}
+            onChange={(next) => setProject(next || "")}
+            formatDisplay={(v) => v || "All projects"}
+          />
+        </RemovableFilterChip>
       ) : null}
       {visibleFilterKeys.map((filterKey) => {
         const keyDef = keyByFilter.get(filterKey) || {
@@ -335,13 +373,14 @@ export default function SavedViewDetailPanel({
           label: filterKey,
           type: "param-field",
         };
+        const chipLabel = keyDef.label || (filterKey === "tags" ? "Tag" : filterKey);
+        let chip = null;
         if (filterKey === "tags" || keyDef.type === "tag") {
           const tags = tagsFromFilters(filters);
-          return (
+          chip = (
             <MetadataInlineEditChip
-              key={filterKey}
-              label={keyDef.label || "Tag"}
-              className="min-w-[12rem]"
+              label={chipLabel}
+              className="min-w-[12rem] pr-5"
               display={
                 tags.length ? (
                   <div className="flex flex-wrap items-center gap-1">
@@ -373,17 +412,16 @@ export default function SavedViewDetailPanel({
               />
             </MetadataInlineEditChip>
           );
-        }
-        if (keyDef.type === "user" || filterKey === "assigned_to") {
+        } else if (keyDef.type === "user" || filterKey === "assigned_to") {
           const current = String(filters[filterKey] ?? "");
           const display =
             current === ASSIGNED_TO_ME
               ? ASSIGNED_TO_ME_LABEL
               : current;
-          return (
+          chip = (
             <MetadataInlineEditChip
-              key={filterKey}
-              label={keyDef.label || filterKey}
+              label={chipLabel}
+              className="pr-5"
               display={
                 display ? (
                   <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
@@ -405,7 +443,7 @@ export default function SavedViewDetailPanel({
                   value={current}
                   onChange={(next) => setFilterValue(filterKey, next)}
                   suggestions={filterOptions.assigned_to ?? filterOptions.updated_by ?? []}
-                  placeholder={keyDef.label || filterKey}
+                  placeholder={chipLabel}
                   specialOptions={keyDef.specialOptions ?? []}
                   onBlur={close}
                   embedded
@@ -413,57 +451,63 @@ export default function SavedViewDetailPanel({
               )}
             </MetadataInlineEditChip>
           );
-        }
-        if (keyDef.type === "enum" && (keyDef.options || keyDef.filterKey || keyDef.specialOptions)) {
-          const options = [
-            ...optionsForKey(keyDef, filterOptions),
-            { value: "", label: "Clear" },
-          ];
+        } else if (keyDef.type === "enum" && (keyDef.options || keyDef.filterKey || keyDef.specialOptions)) {
+          const options = optionsForKey(keyDef, filterOptions);
           const current = String(filters[filterKey] ?? "");
-          return (
+          chip = (
             <MetadataEnumChip
-              key={filterKey}
-              label={keyDef.label || filterKey}
+              label={chipLabel}
               value={current}
+              className="pr-5"
               options={options}
               onChange={(next) => setFilterValue(filterKey, next)}
               formatDisplay={(v, active) => {
-                if (!v) return `+ ${keyDef.label || filterKey}`;
+                if (!v) return `+ ${chipLabel}`;
                 return active?.label || v;
               }}
             />
           );
-        }
-        const current = String(filters[filterKey] ?? "");
-        return (
-          <MetadataInlineEditChip
-            key={filterKey}
-            label={keyDef.label || filterKey}
-            display={
-              current ? (
-                <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
-                  {current}
-                </span>
-              ) : null
-            }
-            emptyDisplay="add"
-            editing={editingField === filterKey ? true : undefined}
-            onEditingChange={(next) => {
-              if (!next) {
-                if (editingField === filterKey) setEditingField(null);
-                void flush();
+        } else {
+          const current = String(filters[filterKey] ?? "");
+          chip = (
+            <MetadataInlineEditChip
+              label={chipLabel}
+              className="pr-5"
+              display={
+                current ? (
+                  <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
+                    {current}
+                  </span>
+                ) : null
               }
-            }}
+              emptyDisplay="add"
+              editing={editingField === filterKey ? true : undefined}
+              onEditingChange={(next) => {
+                if (!next) {
+                  if (editingField === filterKey) setEditingField(null);
+                  void flush();
+                }
+              }}
+            >
+              {({ close }) => (
+                <input
+                  value={current}
+                  onChange={(e) => setFilterValue(filterKey, e.target.value)}
+                  onBlur={close}
+                  className={`${METADATA_EDIT_INPUT_CLS} ${METADATA_EDIT_INPUT_DEFAULT_CLS} w-full max-w-none`}
+                />
+              )}
+            </MetadataInlineEditChip>
+          );
+        }
+        return (
+          <RemovableFilterChip
+            key={filterKey}
+            label={chipLabel}
+            onRemove={() => removeFilterKey(filterKey === "tags" || keyDef.type === "tag" ? "tags" : filterKey)}
           >
-            {({ close }) => (
-              <input
-                value={current}
-                onChange={(e) => setFilterValue(filterKey, e.target.value)}
-                onBlur={close}
-                className={`${METADATA_EDIT_INPUT_CLS} ${METADATA_EDIT_INPUT_DEFAULT_CLS} w-full max-w-none`}
-              />
-            )}
-          </MetadataInlineEditChip>
+            {chip}
+          </RemovableFilterChip>
         );
       })}
       <SavedViewAddFilter
