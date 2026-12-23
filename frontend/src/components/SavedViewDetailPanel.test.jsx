@@ -25,7 +25,7 @@ const view = {
   name: "Open tickets",
   entity: "tickets",
   project: "alpha",
-  file_path: ".gitoza/views/V-000001.md",
+  file_path: ".gitoza/filters/V-000001.md",
   filters: { status: "open", tags: ["smoke", "api"], q: "login" },
   body: "",
 };

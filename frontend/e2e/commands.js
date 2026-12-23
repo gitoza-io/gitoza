@@ -180,7 +180,7 @@ export function handleCommand(state, cmd, args = {}) {
       const id = `V-E2E${(state.savedViews ?? []).length + 1}`;
       const view = {
         id,
-        file_path: `.gitoza/views/${id}.md`,
+        file_path: `.gitoza/filters/${id}.md`,
         name: payload.name,
         entity: payload.entity,
         project: payload.project ?? null,

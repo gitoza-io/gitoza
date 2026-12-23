@@ -5,7 +5,7 @@ const CASES_PREFIX = ".gitoza/test/cases/";
 const RUNS_PREFIX = ".gitoza/test/runs/";
 const TEMPLATES_PREFIX = ".gitoza/test/templates/";
 const PROJECT_CONFIG_PATH = ".gitoza/config.json";
-const VIEWS_PREFIX = ".gitoza/views/";
+const VIEWS_PREFIX = ".gitoza/filters/";
 
 export function isRunFile(path) {
   const normalized = (path || "").replace(/\\/g, "/");

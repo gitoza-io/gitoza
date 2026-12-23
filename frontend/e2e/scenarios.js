@@ -123,7 +123,7 @@ function workspaceFixture({ workplaceMode = "baseline", pendingSync = false } = 
     savedViews: [
       {
         id: "V-SPRINT",
-        file_path: ".gitoza/views/V-SPRINT.md",
+        file_path: ".gitoza/filters/V-SPRINT.md",
         name: "Active sprint",
         entity: "tickets",
         project: null,
@@ -132,7 +132,7 @@ function workspaceFixture({ workplaceMode = "baseline", pendingSync = false } = 
       },
       {
         id: "V-SMOKE1",
-        file_path: ".gitoza/views/V-SMOKE1.md",
+        file_path: ".gitoza/filters/V-SMOKE1.md",
         name: "High priority tests",
         entity: "cases",
         project: null,

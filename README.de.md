@@ -85,7 +85,7 @@ flowchart LR
 | `.gitoza/test/runs/<run_id>/`                 | Testläufe (`head.md` / `cases.md` / `results.md`) |
 | `.gitoza/test/templates/*.md`                 | Case-Templates (Markdown)                         |
 | `.gitoza/config.json`                         | Team-Projekteinstellungen                         |
-| `.gitoza/views/`                              | Team-Filter für Tickets und Tests                 |
+| `.gitoza/filters/`                            | Team-Filter für Tickets und Tests                 |
 
 
 Task- und Testdaten bleiben auf dem dedizierten Branch `gitoza` (oder in einem eigenen Repo, das diesen Branch nutzt). Sie mergen sie nicht in Ihre Code-Mainline—Tickets, Wiki und Tests belasten den Anwendungscode nicht.

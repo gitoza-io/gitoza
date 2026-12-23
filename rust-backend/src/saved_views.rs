@@ -1,4 +1,4 @@
-//! Team saved filters under `.gitoza/views/` (flat YAML frontmatter, disk-listed).
+//! Team saved filters under `.gitoza/filters/` (flat YAML frontmatter, disk-listed).
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
-pub(crate) const VIEWS_PREFIX: &str = ".gitoza/views/";
+pub(crate) const VIEWS_PREFIX: &str = ".gitoza/filters/";
 const VIEW_ID_PREFIX: &str = "V";
 const VIEW_ID_SUFFIX_LEN: usize = 6;
 const VIEW_ID_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -73,11 +73,11 @@ pub(crate) fn validate_saved_view_file_path(file_path: &str) -> Result<String, S
         return Err("Invalid file_path".to_string());
     }
     if !file_path.starts_with(VIEWS_PREFIX) || file_path == VIEWS_PREFIX.trim_end_matches('/') {
-        return Err("Saved view must be under .gitoza/views/".to_string());
+        return Err("Saved view must be under .gitoza/filters/".to_string());
     }
     let rest = &file_path[VIEWS_PREFIX.len()..];
     if rest.is_empty() || rest.contains('/') {
-        return Err("Saved view must be a single file under .gitoza/views/".to_string());
+        return Err("Saved view must be a single file under .gitoza/filters/".to_string());
     }
     if rest.starts_with('.') {
         return Err("Saved view filename is invalid".to_string());
@@ -98,7 +98,7 @@ pub(crate) fn view_id_from_path(file_path: &str) -> Option<String> {
 }
 
 fn views_dir(repo_path: &Path) -> PathBuf {
-    repo_path.join(".gitoza/views")
+    repo_path.join(".gitoza/filters")
 }
 
 fn random_view_id_suffix(len: usize) -> String {
@@ -479,9 +479,10 @@ mod tests {
 
     #[test]
     fn validate_rejects_path_escape_and_nested_files() {
-        assert!(validate_saved_view_file_path(".gitoza/views/V-ABC123.md").is_ok());
-        assert!(validate_saved_view_file_path("../.gitoza/views/V-ABC123.md").is_err());
-        assert!(validate_saved_view_file_path(".gitoza/views/nested/V-ABC123.md").is_err());
+        assert!(validate_saved_view_file_path(".gitoza/filters/V-ABC123.md").is_ok());
+        assert!(validate_saved_view_file_path("../.gitoza/filters/V-ABC123.md").is_err());
+        assert!(validate_saved_view_file_path(".gitoza/filters/nested/V-ABC123.md").is_err());
+        assert!(validate_saved_view_file_path(".gitoza/views/V-ABC123.md").is_err());
         assert!(validate_saved_view_file_path(".gitoza/tasks/tickets/demo/T-1.md").is_err());
     }
 

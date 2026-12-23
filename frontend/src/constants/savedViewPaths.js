@@ -1,10 +1,10 @@
-export const SAVED_VIEWS_PREFIX = ".gitoza/views/";
+export const SAVED_VIEWS_PREFIX = ".gitoza/filters/";
 
 function normalizeRepoPath(path) {
   return (path || "").replace(/\\/g, "/");
 }
 
-/** True when path is a team saved-view Markdown file. */
+/** True when path is a team filter Markdown file. */
 export function isSavedViewPath(path) {
   const fp = normalizeRepoPath(path);
   if (!fp.startsWith(SAVED_VIEWS_PREFIX)) return false;

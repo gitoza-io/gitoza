@@ -91,7 +91,7 @@ describe("buildConfirmChangelistEntries", () => {
   });
 
   it("includes a Team filters section labeled by name", () => {
-    const path = ".gitoza/views/V-ABC123.md";
+    const path = ".gitoza/filters/V-ABC123.md";
     const entries = buildConfirmChangelistEntries({
       viewFiles: [path],
       viewMetaByPath: { [path]: { name: "Active sprint" } },
