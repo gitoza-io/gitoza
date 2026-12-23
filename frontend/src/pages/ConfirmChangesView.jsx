@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FolderCog, LayoutTemplate, Loader2, File } from "lucide-react";
+import { FolderCog, LayoutTemplate, Loader2, File, Star } from "lucide-react";
 import SidebarSection from "../components/SidebarSection";
 import ConfirmChangesChangelist from "../components/ConfirmChangesChangelist";
 import ConfirmChangesTwoColumnLayout from "../components/ConfirmChangesTwoColumnLayout";
@@ -654,6 +654,7 @@ export default function ConfirmChangesView({
     wikiChanges.length > 0 ||
     templateFiles.length > 0 ||
     configFiles.length > 0 ||
+    viewFiles.length > 0 ||
     otherFiles.length > 0 ||
     otherChanges.length > 0;
   const isEmpty = snapshotReady && !hasAnyChanges;
@@ -708,6 +709,8 @@ export default function ConfirmChangesView({
               <LayoutTemplate className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
             ) : isConfigFile(selectedFilePath) ? (
               <FolderCog className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
+            ) : isSavedViewPath(selectedFilePath) ? (
+              <Star className="h-4 w-4 shrink-0 text-amber-500 dark:text-amber-400" />
             ) : isCaseFile(selectedFilePath) ? (
               <TestCaseIcon className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
             ) : (
@@ -743,6 +746,9 @@ export default function ConfirmChangesView({
                 templateDisplayName(selectedFilePath)
               ) : isConfigFile(selectedFilePath) ? (
                 "Project config"
+              ) : isSavedViewPath(selectedFilePath) ? (
+                viewMetaByPath[(selectedFilePath || "").replace(/\\/g, "/")]?.name ||
+                selectedFilePath
               ) : isCaseFile(selectedFilePath) ? (
                 filePath2Breadcrumb(selectedFilePath).join(" › ")
               ) : (
@@ -764,7 +770,7 @@ export default function ConfirmChangesView({
         </>
       ) : (
         <p className="p-4 text-sm text-slate-500 dark:text-slate-400">
-          Select a case, run, ticket, wiki page, template, or project config to view its changes.
+          Select a case, run, ticket, wiki page, team filter, template, or project config to view its changes.
         </p>
       )}
     </div>
