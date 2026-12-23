@@ -3,6 +3,7 @@ import { Check, ClipboardCopy, X } from "lucide-react";
 import DetailPanel from "./DetailPanel";
 import DetailPlainTitle from "./DetailPlainTitle";
 import SavedViewAddFilter from "./SavedViewAddFilter";
+import SavedViewFilterValueLabel from "./SavedViewFilterValueLabel";
 import SavedViewFilterValuePicker from "./SavedViewFilterValuePicker";
 import BodyMarkdownEditor from "./BodyMarkdownEditor";
 import MarkdownEditorChrome from "./MarkdownEditorChrome";
@@ -38,7 +39,7 @@ import {
   visibleSavedViewFilterKeys,
 } from "../utils/savedViewDetailModel";
 import { savedViewAddFilterCommit } from "../utils/savedViewAddFilter";
-import { savedViewFilterDisplayValue } from "../utils/savedViewFilterValue";
+import { savedViewFilterDisplayValue, savedViewFilterValueVisual } from "../utils/savedViewFilterValue";
 
 function tagsFromFilters(filters) {
   const raw = filters?.tags;
@@ -401,6 +402,7 @@ export default function SavedViewDetailPanel({
         const displayText = isTags
           ? ""
           : savedViewFilterDisplayValue(keyDef, current) || current;
+        const displayVisual = isTags ? null : savedViewFilterValueVisual(keyDef, current);
         return (
           <RemovableFilterChip
             key={filterKey}
@@ -425,9 +427,7 @@ export default function SavedViewDetailPanel({
                     </div>
                   ) : null
                 ) : displayText ? (
-                  <span className={`${METADATA_VALUE_CLS} ${METADATA_VALUE_DEFAULT_CLS}`}>
-                    {displayText}
-                  </span>
+                  <SavedViewFilterValueLabel visual={displayVisual} label={displayText} />
                 ) : null
               }
               emptyDisplay="add"

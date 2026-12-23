@@ -4,7 +4,10 @@
 
 import { ASSIGNED_TO_ME, ASSIGNED_TO_ME_LABEL, canonicalAssignee } from "../constants/assignee.js";
 import { TICKET_RELEASE_NONE, TICKET_RELEASE_NONE_LABEL } from "../constants/ticketRelease.js";
+import { priorityColors } from "../components/TestCaseDetailModal.jsx";
 import { optionsForKey } from "./querySearch.js";
+import { ticketStatusEnumOptions } from "./ticketStatusVisual.js";
+import { ticketTypeEnumOptions } from "./ticketTypeVisual.js";
 
 function asString(value) {
   if (value == null) return "";
@@ -40,7 +43,41 @@ export function savedViewFilterValueOptions({
     }));
   }
   if (keyDef.key === "q" || keyDef.type === "text") return [];
-  return optionsForKey(keyDef, filterOptions);
+  return decorateSavedViewFilterOptions(keyDef, optionsForKey(keyDef, filterOptions));
+}
+
+function decorateSavedViewFilterOptions(keyDef, options) {
+  if (keyDef?.key === "type") {
+    const visual = new Map(ticketTypeEnumOptions().map((opt) => [opt.value, opt]));
+    return options.map((opt) => {
+      const match = visual.get(opt.value);
+      return match ? { ...opt, icon: match.icon, iconClass: match.iconClass } : opt;
+    });
+  }
+  if (keyDef?.key === "status") {
+    const visual = new Map(ticketStatusEnumOptions().map((opt) => [opt.value, opt]));
+    return options.map((opt) => {
+      const match = visual.get(opt.value);
+      return match ? { ...opt, icon: match.icon, iconClass: match.iconClass } : opt;
+    });
+  }
+  if (keyDef?.key === "priority") {
+    return options.map((opt) => ({
+      ...opt,
+      labelClass: priorityColors[String(opt.value).toLowerCase()] || "",
+    }));
+  }
+  if (keyDef?.key === "approve_status") {
+    return options.map((opt) => ({ ...opt, badge: "approve_status" }));
+  }
+  return options;
+}
+
+export function savedViewFilterValueVisual(keyDef, value) {
+  const raw = asString(value);
+  if (!raw) return null;
+  const options = savedViewFilterValueOptions({ keyDef });
+  return options.find((opt) => opt.value === raw || opt.label === raw) || null;
 }
 
 export function savedViewFilterValueSuggestions({
@@ -62,6 +99,7 @@ export function savedViewFilterValueSuggestions({
       return value.toLowerCase().includes(query) || label.toLowerCase().includes(query);
     })
     .map((opt) => ({
+      ...opt,
       value: opt.value,
       label: opt.label || opt.value,
     }));

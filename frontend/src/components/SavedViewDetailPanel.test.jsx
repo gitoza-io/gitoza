@@ -118,6 +118,7 @@ describe("SavedViewDetailPanel filter chips", () => {
     expect(buttonByLabel("Remove Status filter")).toBeTruthy();
     expect(buttonByLabel("Remove Tag filter")).toBeTruthy();
     expect(buttonByLabel("Remove Free text filter")).toBeTruthy();
+    expect(chipByLabel("Status").querySelector("svg")).toBeTruthy();
   });
 
   it("opens the status editor with search and without a Clear option", async () => {
@@ -133,6 +134,7 @@ describe("SavedViewDetailPanel filter chips", () => {
     );
     expect(options).toContain("Open");
     expect(options).not.toContain("Clear");
+    expect(document.querySelector('[aria-label="Filter values"] svg')).toBeTruthy();
   });
 
   it("removes a status chip without opening its editor", async () => {
@@ -204,6 +206,19 @@ describe("SavedViewDetailPanel filter chips", () => {
     });
     expect(chipByLabel("sprint")).toBeTruthy();
     expect(buttonByLabel("Remove sprint filter")).toBeTruthy();
+  });
+
+  it("shows type and status icons and colored priority on chips", () => {
+    renderPanel({
+      view: {
+        ...view,
+        filters: { type: "bug", status: "open", priority: "high" },
+      },
+    });
+    expect(chipByLabel("Type").querySelector("svg")).toBeTruthy();
+    expect(chipByLabel("Status").querySelector("svg")).toBeTruthy();
+    expect(chipByLabel("Priority").textContent).toContain("High");
+    expect(chipByLabel("Priority").innerHTML).toContain("text-red-600");
   });
 
   it("keeps the tag chip after the last tag is removed", async () => {

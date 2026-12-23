@@ -4,6 +4,7 @@ import {
   METADATA_EDIT_INPUT_CLS,
   METADATA_EDIT_INPUT_DEFAULT_CLS,
 } from "./MetadataField";
+import SavedViewFilterValueLabel from "./SavedViewFilterValueLabel";
 import { getTagColorClass } from "../utils/tagColor";
 import {
   resolveSavedViewFilterDraft,
@@ -202,7 +203,9 @@ export default function SavedViewFilterValuePicker({
                   else commitSingle(item.value);
                 }}
               >
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  <SavedViewFilterValueLabel visual={item} label={item.label} />
+                </span>
               </button>
             </li>
           ))}
