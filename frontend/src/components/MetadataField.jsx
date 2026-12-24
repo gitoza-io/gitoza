@@ -511,11 +511,11 @@ export function MetadataLinkEditChip({
           : editing
             ? `${METADATA_CHIP_EDITING_CLS} group/meta`
             : `${METADATA_CHIP_CLS} group/meta`
-      } w-auto self-start ${className}`.trim()}
+      } ${className}`.trim()}
     >
       <span className={METADATA_LABEL_CLS}>{label}</span>
-      <div className="inline-flex w-fit max-w-full items-center gap-1">
-        <div className="min-w-0 max-w-full">
+      <div className={`${METADATA_VALUE_SLOT_CLS} w-fit max-w-full gap-1`}>
+        <div className="inline-flex min-w-0 max-w-full items-center">
           {hasValue ? (
             linkContent
           ) : (

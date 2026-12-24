@@ -507,7 +507,7 @@ function RunSummaryPanel({
             if (!next && editingField === "covers") setEditingField(null);
           }}
           linkContent={
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="inline-flex max-w-full flex-wrap items-center gap-1">
               {displayRequirementIds.map((id) => (
                 <TicketIdChip
                   key={id}
