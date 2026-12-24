@@ -2005,6 +2005,7 @@ function TestRun({
       </DetailPanel>
     ) : showCasePanel ? (
       <RunCaseDetailPanel
+        key={`${runIdForPanel}:${selectedCaseIdInRun}`}
         selectedCaseId={selectedCaseIdInRun}
         runCases={casesForPanel}
         runId={runIdForPanel}
@@ -2023,6 +2024,7 @@ function TestRun({
       />
     ) : selectedRunId && runForSummary ? (
       <RunSummaryPanel
+        key={runForSummary.run_id}
         run={runForSummary}
         runCases={casesForPanel}
         loading={runDetailForPanel === undefined}

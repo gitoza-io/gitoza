@@ -208,6 +208,7 @@ function ExportRunsPage({
           </DetailPanel>
         ) : (
           <RunSummaryPanel
+            key={previewDetail?.run?.run_id ?? "run-preview"}
             run={previewDetail?.run ?? null}
             runCases={previewDetail?.cases ?? []}
             loading={false}
