@@ -90,10 +90,12 @@ function RunSummaryPanel({
   onOpenTicket = null,
   onNavigateToRelease = null,
 }) {
-  const [localDesc, setLocalDesc] = useState("");
-  const [localAssignedTo, setLocalAssignedTo] = useState("");
-  const [localRequirementIds, setLocalRequirementIds] = useState([]);
-  const [localRelease, setLocalRelease] = useState("");
+  const [localDesc, setLocalDesc] = useState(() => run?.description || "");
+  const [localAssignedTo, setLocalAssignedTo] = useState(() => run?.assigned_to || "");
+  const [localRequirementIds, setLocalRequirementIds] = useState(() =>
+    normalizeRequirementIds(run),
+  );
+  const [localRelease, setLocalRelease] = useState(() => normalizeReleaseValue(run?.release));
   const [error, setError] = useState("");
   const [measuredDescHeight, setMeasuredDescHeight] = useState(null);
   const [commentPosting, setCommentPosting] = useState(false);
