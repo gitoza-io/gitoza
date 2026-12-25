@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildReleaseTree,
+  linkedTicketMenuFromRelease,
   normalizeReleaseId,
   parseReleaseTreePath,
   prunePinnedReleasePaths,
@@ -10,6 +11,7 @@ import {
   releaseTreePathForReleaseId,
   resolveReleaseTicketBadgeCount,
   sortReleaseTreeWithPins,
+  ticketRowReleaseValue,
 } from "./releaseTree";
 
 describe("normalizeReleaseId", () => {
@@ -19,6 +21,27 @@ describe("normalizeReleaseId", () => {
     expect(normalizeReleaseId("   ")).toBe(null);
     expect(normalizeReleaseId(null)).toBe(null);
     expect(normalizeReleaseId(undefined)).toBe(null);
+  });
+});
+
+describe("linkedTicketMenuFromRelease", () => {
+  it("keeps released tickets in Releases and sends unreleased tickets to Tickets", () => {
+    expect(linkedTicketMenuFromRelease("demo/1.0")).toBe("releases");
+    expect(linkedTicketMenuFromRelease("  demo/1.0  ")).toBe("releases");
+    expect(linkedTicketMenuFromRelease("")).toBe("tickets");
+    expect(linkedTicketMenuFromRelease("   ")).toBe("tickets");
+    expect(linkedTicketMenuFromRelease(null)).toBe("tickets");
+    expect(linkedTicketMenuFromRelease(undefined)).toBe("tickets");
+  });
+});
+
+describe("ticketRowReleaseValue", () => {
+  it("reads release or release_id and reports a missing field", () => {
+    expect(ticketRowReleaseValue({ release: "demo/1.0" })).toBe("demo/1.0");
+    expect(ticketRowReleaseValue({ release: null })).toBe(null);
+    expect(ticketRowReleaseValue({ release_id: "demo/2.0" })).toBe("demo/2.0");
+    expect(ticketRowReleaseValue({ file_path: "tickets/a.md" })).toBeUndefined();
+    expect(ticketRowReleaseValue(null)).toBeUndefined();
   });
 });
 

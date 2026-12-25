@@ -13,6 +13,28 @@ export function normalizeReleaseId(value) {
 }
 
 /**
+ * Ticket links opened from Releases stay in Releases when the ticket has a
+ * release; unreleased tickets open in the Tickets menu.
+ * @param {string | null | undefined} releaseId
+ * @returns {"releases" | "tickets"}
+ */
+export function linkedTicketMenuFromRelease(releaseId) {
+  return normalizeReleaseId(releaseId) ? "releases" : "tickets";
+}
+
+/**
+ * Release value carried on a ticket row, or undefined when the row omitted it.
+ * @param {{ release?: string | null, release_id?: string | null } | null | undefined} row
+ * @returns {string | null | undefined}
+ */
+export function ticketRowReleaseValue(row) {
+  if (!row || typeof row !== "object") return undefined;
+  if (Object.prototype.hasOwnProperty.call(row, "release")) return row.release;
+  if (Object.prototype.hasOwnProperty.call(row, "release_id")) return row.release_id;
+  return undefined;
+}
+
+/**
  * Badge count for a release row: prefer the loaded ticket query total (includes
  * search filters), otherwise the unfiltered list-API ticket_count.
  *
