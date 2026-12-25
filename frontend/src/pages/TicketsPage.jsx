@@ -3,6 +3,7 @@ import { Archive, ArrowLeft, FilePlus2, FolderOpen, ListTodo, RotateCcw, Trash2 
 import CaseTree from "../components/CaseTree";
 import ConfirmChangesTwoColumnLayout from "../components/ConfirmChangesTwoColumnLayout";
 import HiddenViewBanner from "../components/HiddenViewBanner";
+import ShowInTreeBanner from "../components/ShowInTreeBanner";
 import { useRefetchWhenActive } from "../components/PersistentView";
 import SearchToggleButton from "../components/SearchToggleButton";
 import SidebarSection, {
@@ -33,6 +34,7 @@ import {
   projectFocusForTicketOpen,
   ticketProjectFromPath,
 } from "../constants/ticketPaths";
+import { entityHiddenByActiveFilter } from "../utils/revealEntity";
 import { usePinnedProjects } from "../hooks/usePinnedProjects";
 import {
   createTicket,
@@ -617,6 +619,14 @@ function TicketsPage({
         ? filePath.slice(0, filePath.lastIndexOf("/"))
         : null;
       if (projectPath) setSelectedFolderPath(projectPath);
+      const project = ticketProjectFromPath(filePath);
+      if (project) {
+        setExpanded((prev) => {
+          const next = new Set(prev);
+          next.add(project);
+          return next;
+        });
+      }
       await loadDetail(filePath);
     },
     [loadDetail],
@@ -657,6 +667,20 @@ function TicketsPage({
     },
     [handleSelectTicket, loadDetail],
   );
+
+  const ticketHiddenByFilter = entityHiddenByActiveFilter(
+    selectedPath,
+    searchChips.length > 0,
+    tickets,
+  );
+
+  const handleShowTicketInTree = useCallback(() => {
+    setSearchOpen(false);
+    setSearchChips([]);
+    if (selectedPath) {
+      handleOpenTicket({ file_path: selectedPath });
+    }
+  }, [selectedPath, handleOpenTicket]);
 
   // Deep-link from case requirement (or other views): open ticket then clear pending.
   useEffect(() => {
@@ -1229,6 +1253,7 @@ function TicketsPage({
             tooltip="Only archived ticket projects are shown. Click the toolbar button to go back to the main tree."
           />
         ) : null}
+        {ticketHiddenByFilter ? <ShowInTreeBanner onShow={handleShowTicketInTree} /> : null}
         {searchOpen && !archivedViewOpen && !viewsOpen ? (
           <>
             <TreeQuerySearchBar

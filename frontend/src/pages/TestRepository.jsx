@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArrowLeft, FileDown, FileUp } from "lucide-react";
 import {
+  collectExpandKeysForFolderPath,
   collectPathKeyForFolderPath,
   findFolderNode,
+  getParentDirectoryPath,
   isProjectDirectoryPath,
 } from "../utils/caseTree";
+import {
+  caseProjectOpenFocus,
+  entityHiddenByActiveFilter,
+  mergeExpandKeys,
+  selectedPathsForOpenEntity,
+  scheduleRevealScroll,
+  scrollEntityRowIntoView,
+  scrollFolderRowIntoView,
+} from "../utils/revealEntity";
 import { isArchivedDirectoryPath } from "../constants/casePaths";
 import CaseEditorPanel from "../components/CaseEditorPanel";
 import ProjectOverviewPanel from "../components/ProjectOverviewPanel";
@@ -13,6 +24,7 @@ import TitleBarAddButton from "../components/TitleBarAddButton";
 import TreeToolbar from "../components/TreeToolbar";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import HiddenViewBanner from "../components/HiddenViewBanner";
+import ShowInTreeBanner from "../components/ShowInTreeBanner";
 import SearchToggleButton from "../components/SearchToggleButton";
 import PersonalSavedSearchList from "../components/PersonalSavedSearchList";
 import SavedViewDetailPanel from "../components/SavedViewDetailPanel";
@@ -122,6 +134,8 @@ function TestRepository({
   onNavigateToWiki = null,
   pendingApplySavedView = null,
   onPendingApplySavedViewConsumed = null,
+  pendingRevealCasePath = null,
+  onPendingRevealCaseConsumed = null,
   onGotoSavedView = null,
   ticketsModuleEnabled = true,
   casesModuleEnabled = true,
@@ -170,7 +184,7 @@ function TestRepository({
   const { pinnedProjectPaths, isPinned, togglePin } = usePinnedProjects(activeRepoSlug, tree);
 
   useEffect(() => {
-    if (!selectedCaseFilePath) setSelectedCasePaths(new Set());
+    setSelectedCasePaths((prev) => selectedPathsForOpenEntity(prev, selectedCaseFilePath));
   }, [selectedCaseFilePath]);
 
   useEffect(() => {
@@ -538,6 +552,67 @@ function TestRepository({
   );
   const viewsButton = <ViewsToggleButton isOpen={viewsOpen} onClick={handleViewsClick} />;
 
+  const [revealCasePath, setRevealCasePath] = useState(null);
+  const [revealLoadMiss, setRevealLoadMiss] = useState(false);
+
+  useEffect(() => {
+    if (!pendingRevealCasePath) return;
+    setRevealCasePath(pendingRevealCasePath);
+    setRevealLoadMiss(false);
+    onPendingRevealCaseConsumed?.();
+  }, [pendingRevealCasePath, onPendingRevealCaseConsumed]);
+
+  useEffect(() => {
+    if (!revealCasePath) return;
+    if (!(tree || []).length) return;
+    const parent = getParentDirectoryPath(revealCasePath);
+    const nextProject = caseProjectOpenFocus(revealCasePath, openedProjectPath);
+    if (nextProject) {
+      setOpenedProjectPath(nextProject);
+    }
+    if (parent) {
+      const keys = collectExpandKeysForFolderPath(tree, parent);
+      setExpanded((prev) => mergeExpandKeys(prev, keys));
+      onFolderExpand?.(parent);
+    }
+    let cancelled = false;
+    void (async () => {
+      const found = await caseListWindow.ensureFilePathLoaded(revealCasePath);
+      if (cancelled) return;
+      setRevealLoadMiss(!found);
+      scheduleRevealScroll(() => {
+        if (parent) scrollFolderRowIntoView(parent);
+        scrollEntityRowIntoView(revealCasePath);
+      });
+      setRevealCasePath(null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    revealCasePath,
+    tree,
+    openedProjectPath,
+    selectedFolderPath,
+    caseListWindow.ensureFilePathLoaded,
+    caseListWindow.queryKey,
+    onFolderExpand,
+  ]);
+
+  const caseHiddenByFilter = entityHiddenByActiveFilter(
+    selectedCaseFilePath,
+    Boolean(activeSearchChips?.length) && revealLoadMiss,
+    caseListWindow.items,
+  );
+
+  const handleShowCaseInTree = useCallback(() => {
+    handleCloseSearch();
+    setRevealLoadMiss(false);
+    if (selectedCaseFilePath) {
+      setRevealCasePath(selectedCaseFilePath);
+    }
+  }, [handleCloseSearch, selectedCaseFilePath]);
+
   useEffect(() => {
     if (!pendingApplySavedView || pendingApplySavedView.entity !== "cases") return;
     const chips = pendingApplySavedView.chips || [];
@@ -855,6 +930,7 @@ function TestRepository({
         onSave={personalSaves.saveCurrent}
         onRemove={personalSaves.removeSave}
       />
+      {caseHiddenByFilter ? <ShowInTreeBanner onShow={handleShowCaseInTree} /> : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {searchActive ? searchSidebarTree : browseFolderTree}
       </div>
@@ -867,6 +943,7 @@ function TestRepository({
           tooltip="Only archived cases are shown. Click the toolbar button to go back to the main tree."
         />
       ) : null}
+      {caseHiddenByFilter ? <ShowInTreeBanner onShow={handleShowCaseInTree} /> : null}
       {browseFolderTree}
     </div>
   );

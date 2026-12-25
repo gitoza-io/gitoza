@@ -132,4 +132,22 @@ describe("RepositoryVirtualCaseList", () => {
     });
     expect(onLoadMore).toHaveBeenCalled();
   });
+
+  it("highlights the open case when the multi-select set is stale", () => {
+    const cases = makeCases(3);
+    renderList({
+      cases,
+      total: 3,
+      selectedCaseFilePath: cases[2].file_path,
+      caseSelectionConfig: {
+        selectedPaths: new Set([cases[0].file_path]),
+        onChange: () => {},
+        orderedPaths: cases.map((c) => c.file_path),
+        onMoveCasesToFolder: async () => {},
+      },
+    });
+    const openRow = container.querySelector(`[data-case-file-path="${cases[2].file_path}"]`);
+    expect(openRow).toBeTruthy();
+    expect(openRow.innerHTML).toContain("bg-list-selected");
+  });
 });

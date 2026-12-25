@@ -13,6 +13,7 @@ import ReleaseNavigatorTree from "../components/ReleaseNavigatorTree";
 import SortDropdown from "../components/SortDropdown";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import SearchToggleButton from "../components/SearchToggleButton";
+import ShowInTreeBanner from "../components/ShowInTreeBanner";
 import ReleaseTicketStatusPills from "../components/ReleaseTicketStatusPills";
 import { ticketSearchKeys } from "../constants/searchKeys";
 import { useReleaseBrowseState } from "../hooks/useReleaseBrowseState";
@@ -27,7 +28,7 @@ import {
   normalizeReleaseId,
   releaseCacheAction,
 } from "../utils/releaseTree";
-import { parseReleaseId } from "../constants/releasePaths";
+import { parseReleaseId, releaseFileRel } from "../constants/releasePaths";
 import { chipsToTicketQueryParams } from "../utils/ticketQuery";
 import { ticketProjectDisplayName } from "../utils/sanitize";
 import {
@@ -45,6 +46,10 @@ import {
   TICKET_SORT_OPTIONS,
   ticketSortParams,
 } from "../utils/ticketSort";
+import {
+  entityHiddenByActiveFilter,
+  releaseFocusForLinkedTicket,
+} from "../utils/revealEntity";
 import {
   createRelease,
   createTicket,
@@ -148,6 +153,7 @@ function ReleasesPage({
     reloadProjectReleases,
     invalidateAllProjectReleases,
     ensureReleaseTickets,
+    ensureReleaseTicketLoaded,
     reloadReleaseTickets,
     clearReleaseTickets,
     getReleaseTickets,
@@ -195,6 +201,7 @@ function ReleasesPage({
   } = useReleaseBrowseState({
     tree: navigatorTree,
     selectedTicketPath,
+    selectedTicketReleaseId: ticketDetail?.release ?? null,
     searchOpen,
     enabled: !listLoading,
   });
@@ -607,15 +614,18 @@ function ReleasesPage({
   const ensureReleaseContext = useCallback(
     (releaseId) => {
       const row = releaseById.get(releaseId);
-      if (!row?.file_path) return;
+      const parsed = parseReleaseId(releaseId);
+      const filePath =
+        row?.file_path || (parsed ? releaseFileRel(parsed.project, parsed.stem) : null);
+      if (!filePath) return;
       if (
-        row.file_path === selectedReleasePathRef.current &&
-        releaseDetailRef.current?.file_path === row.file_path
+        filePath === selectedReleasePathRef.current &&
+        releaseDetailRef.current?.file_path === filePath
       ) {
         return;
       }
-      setSelectedReleasePath(row.file_path);
-      void loadReleaseDetail(row.file_path);
+      setSelectedReleasePath(filePath);
+      void loadReleaseDetail(filePath);
     },
     [releaseById, loadReleaseDetail],
   );
@@ -628,6 +638,14 @@ function ReleasesPage({
     },
     [ensureReleaseContext],
   );
+
+  useEffect(() => {
+    if (selectedTicketPath || !selectedPath) return;
+    const parsed = parseReleaseTreePath(selectedPath);
+    if (parsed?.isRelease && parsed.releaseId) {
+      ensureReleaseContext(parsed.releaseId);
+    }
+  }, [selectedPath, selectedTicketPath, ensureReleaseContext]);
 
   const handleSelectPath = useCallback(
     (path) => {
@@ -646,6 +664,7 @@ function ReleasesPage({
       if (parsed.isRelease && parsed.releaseId) {
         selectReleaseById(parsed.releaseId);
         void ensureReleaseTicketsSorted(parsed.releaseId, parsed.projectName);
+        if (parsed.projectName) loadProjectReleases(parsed.projectName);
       }
     },
     [browseSelectPath, selectReleaseById, loadProjectReleases, ensureReleaseTicketsSorted],
@@ -654,7 +673,7 @@ function ReleasesPage({
   const handleSelectTicket = useCallback(
     async (ticket) => {
       const filePath = ticket?.file_path;
-      if (!filePath || !activeRepoSlug) return;
+      if (!filePath || !activeRepoSlug) return null;
       await flushAllAutoSavesBeforeSync();
       setSelectedTicketPath(filePath);
       const fetchId = ++ticketDetailFetchIdRef.current;
@@ -670,15 +689,18 @@ function ReleasesPage({
           const releasePath = releaseTreePathForRelease(d.release);
           if (releasePath) browseSelectPath(releasePath);
         }
+        return d;
       } catch {
-        if (ticketDetailFetchIdRef.current !== fetchId) return;
-        if (selectedTicketPathRef.current !== filePath) return;
+        if (ticketDetailFetchIdRef.current !== fetchId) return null;
+        if (selectedTicketPathRef.current !== filePath) return null;
         setTicketDetail(null);
+        return null;
       } finally {
         if (ticketDetailFetchIdRef.current === fetchId) {
           setTicketLoading(false);
         }
       }
+      return null;
     },
     [activeRepoSlug, ensureReleaseContext, browseSelectPath],
   );
@@ -1167,23 +1189,72 @@ function ReleasesPage({
   const handleOpenTicket = useCallback(
     async (row) => {
       if (!row?.file_path) return;
-      const releaseId = row.release ?? row.release_id ?? ticketDetail?.release;
-      if (releaseId) {
-        const parsed = parseReleaseId(releaseId);
-        if (parsed) {
-          const projectPath = releaseTreePathForProject(parsed.project);
-          const releasePath = releaseTreePathForRelease(releaseId);
-          await handleToggleExpandWithLoad(projectPath, { expandOnly: true });
-          if (releasePath) {
-            await handleToggleExpandWithLoad(releasePath, { expandOnly: true });
-            browseSelectPath(releasePath);
-          }
+      const detail = await handleSelectTicket(row);
+      const releaseId = normalizeReleaseId(row.release ?? row.release_id ?? detail?.release);
+      if (!releaseId) return;
+      const parsed = parseReleaseId(releaseId);
+      if (!parsed) return;
+      const nextFocus = releaseFocusForLinkedTicket({
+        openedProjectName,
+        openedReleaseId,
+        ticketReleaseId: releaseId,
+      });
+      if (nextFocus) {
+        const prevReleaseId = openedReleaseId;
+        if (prevReleaseId && prevReleaseId !== nextFocus.releaseId) {
+          clearReleaseTickets(prevReleaseId);
         }
+        setOpenedProjectName(nextFocus.projectName);
+        if (nextFocus.releaseId) {
+          setOpenedReleasePath(releaseTreePathForRelease(nextFocus.releaseId));
+        }
+        loadProjectReleases(nextFocus.projectName);
       }
-      await handleSelectTicket(row);
+      const projectPath = releaseTreePathForProject(parsed.project);
+      const releasePath = releaseTreePathForRelease(releaseId);
+      await handleToggleExpandWithLoad(projectPath, { expandOnly: true });
+      if (releasePath) {
+        await handleToggleExpandWithLoad(releasePath, { expandOnly: true });
+        browseSelectPath(releasePath);
+      }
+      await ensureReleaseTicketLoaded(
+        releaseId,
+        row.file_path,
+        parsed.project,
+        ticketListSortRef.current,
+      );
     },
-    [ticketDetail?.release, handleToggleExpandWithLoad, browseSelectPath, handleSelectTicket],
+    [
+      handleSelectTicket,
+      openedProjectName,
+      openedReleaseId,
+      clearReleaseTickets,
+      loadProjectReleases,
+      handleToggleExpandWithLoad,
+      browseSelectPath,
+      ensureReleaseTicketLoaded,
+    ],
   );
+
+  const openedReleaseTickets = openedReleaseId
+    ? getReleaseTickets(openedReleaseId)?.items ?? []
+    : [];
+  const ticketHiddenByFilter = entityHiddenByActiveFilter(
+    selectedTicketPath,
+    Boolean(openedReleasePath && searchChips.length > 0),
+    openedReleaseTickets,
+  );
+
+  const handleShowTicketInTree = useCallback(() => {
+    setSearchOpen(false);
+    setSearchChips([]);
+    if (selectedTicketPath) {
+      void handleOpenTicket({
+        file_path: selectedTicketPath,
+        release: ticketDetail?.release,
+      });
+    }
+  }, [selectedTicketPath, ticketDetail?.release, handleOpenTicket]);
 
   const ticketFilterOptions = useMemo(() => {
     const assignees = filterOptions?.assigned_to?.length
@@ -1407,6 +1478,7 @@ function ReleasesPage({
             placeholder="priority: high · status: open · free text"
           />
         ) : null}
+        {ticketHiddenByFilter ? <ShowInTreeBanner onShow={handleShowTicketInTree} /> : null}
         {treeBody}
       </div>
       {sidebarFooter != null ? (

@@ -163,4 +163,30 @@ describe("useRunCaseListWindow", () => {
     expect(listRunCases).not.toHaveBeenCalled();
     expect(latest.items).toEqual([]);
   });
+
+  it("loads more windows until the requested run case appears", async () => {
+    vi.mocked(listRunCases)
+      .mockResolvedValueOnce({
+        items: [{ file_path: "a.md" }],
+        total: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [{ file_path: "b.md" }],
+        total: 2,
+      });
+
+    await renderHost({
+      runId: "run-1",
+      folderPath: RUN_TREE_PATH,
+      repoSlug: "repo-1",
+    });
+    expect(latest.items.map((row) => row.file_path)).toEqual(["a.md"]);
+
+    let found = false;
+    await act(async () => {
+      found = await latest.ensureFilePathLoaded("b.md");
+    });
+    expect(found).toBe(true);
+    expect(latest.items.map((row) => row.file_path)).toEqual(["a.md", "b.md"]);
+  });
 });

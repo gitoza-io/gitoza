@@ -34,7 +34,7 @@ function CaseListRow({
     c.title && c.title.length > 48 ? `${c.title.slice(0, 48)}…` : (c.title ?? "");
 
   return (
-    <Root>
+    <Root data-case-file-path={c.file_path || undefined}>
       <div
         className={`flex min-w-0 w-full select-none ${
           isDragSource

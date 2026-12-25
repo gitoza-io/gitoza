@@ -179,6 +179,8 @@ export function useCaseListWindow({
 
       setTotal(nextTotal);
       setItems(nextItems);
+      itemsRef.current = nextItems;
+      totalRef.current = nextTotal;
       writeCache(queryKeyRef.current, nextItems, nextTotal);
       setError(null);
       return { ...result, items: nextItems, total: nextTotal };
@@ -421,6 +423,34 @@ export function useCaseListWindow({
 
   const hasMore = canFetchNow() && items.length < total;
 
+  const ensureFilePathLoaded = useCallback(
+    async (filePath) => {
+      const want = String(filePath || "").trim();
+      if (!want) return false;
+      let steps = 0;
+      while (steps < 40) {
+        const cached = windowCacheRef.current.get(queryKeyRef.current);
+        const current = cached?.items ?? itemsRef.current;
+        if (current.some((row) => row?.file_path === want)) return true;
+        if (!canFetchNow()) return false;
+        const totalNow = cached?.total ?? totalRef.current;
+        if (current.length === 0 && totalNow === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          steps += 1;
+          continue;
+        }
+        if (totalNow > 0 && current.length >= totalNow) return false;
+        const result = await fetchChunk(current.length, { append: current.length > 0 });
+        const next = result?.items ?? [];
+        if (next.some((row) => row?.file_path === want)) return true;
+        if (next.length <= current.length) return false;
+        steps += 1;
+      }
+      return (itemsRef.current || []).some((row) => row?.file_path === want);
+    },
+    [fetchChunk],
+  );
+
   return {
     items,
     total,
@@ -431,6 +461,7 @@ export function useCaseListWindow({
     error,
     queryKey,
     loadMore,
+    ensureFilePathLoaded,
     invalidate,
     invalidateAll,
     refetch,

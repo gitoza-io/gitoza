@@ -13,6 +13,7 @@ import { isRenameNameConflictError } from "../utils/renameConflict";
 import { buildDirectoryRowIndex } from "../utils/casePickerSelection";
 import { flattenVisibleFolderRows } from "../utils/folderTreeFlat";
 import { sortTreeWithPinnedProjects } from "../utils/folderTreePins";
+import { scrollFolderRowIntoView } from "../utils/revealEntity";
 
 /**
  * Folder-only tree for Test Repository browse pane (projects + suites).
@@ -396,16 +397,20 @@ function RepositoryFolderTree({
   );
 
   useLayoutEffect(() => {
-    if (!shouldVirtualize || !selectedFolderPath) {
+    if (!selectedFolderPath) {
       lastScrolledFolderRef.current = null;
       return;
     }
     if (lastScrolledFolderRef.current === selectedFolderPath) return;
     lastScrolledFolderRef.current = selectedFolderPath;
-    virtualListRef.current?.scrollToDirectoryPath(selectedFolderPath, {
-      align: "auto",
-      behavior: "auto",
-    });
+    if (shouldVirtualize) {
+      virtualListRef.current?.scrollToDirectoryPath(selectedFolderPath, {
+        align: "auto",
+        behavior: "auto",
+      });
+      return;
+    }
+    scrollFolderRowIntoView(selectedFolderPath);
   }, [shouldVirtualize, selectedFolderPath, flatRows]);
 
   if (!tree?.length && !creatingProject && !creatingRun) {

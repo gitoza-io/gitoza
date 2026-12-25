@@ -77,6 +77,7 @@ import { useSortedRuns } from "../hooks/useSortedRuns";
 import TitleBarAddButton from "../components/TitleBarAddButton";
 import TreeToolbar from "../components/TreeToolbar";
 import HiddenViewBanner from "../components/HiddenViewBanner";
+import ShowInTreeBanner from "../components/ShowInTreeBanner";
 import SearchToggleButton from "../components/SearchToggleButton";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import Tooltip from "../components/Tooltip";
@@ -109,6 +110,11 @@ import {
   filterRowsByRunId,
   filterTreeToOpenedRoot,
 } from "../utils/openFocusTreeFilter";
+import {
+  runFocusForReveal,
+  scheduleRevealScroll,
+  scrollFolderRowIntoView,
+} from "../utils/revealEntity";
 import { sanitizeNameForPath } from "../utils/sanitize";
 import { registerAutoSaveFlush } from "../utils/autoSaveFlushRegistry";
 
@@ -429,9 +435,8 @@ function TestRun({
   useEffect(() => {
     if (initialRunId) {
       setSelectedRunId(initialRunId);
-      onClearInitialRunId?.();
     }
-  }, [initialRunId, onClearInitialRunId]);
+  }, [initialRunId]);
 
   // Optimistic update: merge newly added cases (from AddCasesToRunPage) into cache so list updates without refetch/flash
   useEffect(() => {
@@ -1326,6 +1331,47 @@ function TestRun({
     ],
   );
 
+  useEffect(() => {
+    if (!initialRunId) return;
+    const runPath = runTreePathForRunId(initialRunId);
+    if (!runPath) {
+      onClearInitialRunId?.();
+      return;
+    }
+    if (!(unifiedRunTree || []).length) {
+      if (runsLoading) return;
+      onClearInitialRunId?.();
+      return;
+    }
+    const mode = runFocusForReveal(openedRunId, initialRunId);
+    if (mode === "switch") {
+      handleOpenRun(runPath);
+    } else {
+      const runNode = (unifiedRunTree || []).find((n) => n.directory_path === runPath);
+      const expandKey = runNode?.name || runPath;
+      setFolderExpanded((prev) => new Set([...prev, expandKey]));
+      void handleSelectBrowseFolderWithRun(runPath);
+    }
+    scheduleRevealScroll(() => {
+      scrollFolderRowIntoView(runPath);
+    });
+    if (selectedCaseIdInRun) {
+      void runCaseListWindow.ensureFilePathLoaded?.(selectedCaseIdInRun);
+    }
+    onClearInitialRunId?.();
+  }, [
+    initialRunId,
+    unifiedRunTree,
+    runsLoading,
+    openedRunId,
+    handleOpenRun,
+    handleSelectBrowseFolderWithRun,
+    setFolderExpanded,
+    selectedCaseIdInRun,
+    runCaseListWindow,
+    onClearInitialRunId,
+  ]);
+
   const handleCloseOpenedRun = useCallback(() => {
     const path = openedRunPath;
     const runNode = (unifiedRunTree || []).find((n) => n.directory_path === path);
@@ -1823,6 +1869,38 @@ function TestRun({
       ? activeFolderLabel
       : null;
 
+  const runHiddenByFilter = Boolean(
+    selectedRunId &&
+      runSearchActive &&
+      !(searchUnifiedRunTree || []).some((n) => n.run_id === selectedRunId),
+  );
+
+  const handleShowRunInTree = useCallback(() => {
+    handleCloseRunSearch();
+    const runPath = runTreePathForRunId(selectedRunId);
+    if (!runPath) return;
+    const mode = runFocusForReveal(openedRunId, selectedRunId);
+    if (mode === "switch") {
+      handleOpenRun(runPath);
+    } else {
+      const runNode = (unifiedRunTree || []).find((n) => n.directory_path === runPath);
+      const expandKey = runNode?.name || runPath;
+      setFolderExpanded((prev) => new Set([...prev, expandKey]));
+      void handleSelectBrowseFolderWithRun(runPath);
+    }
+    scheduleRevealScroll(() => {
+      scrollFolderRowIntoView(runPath);
+    });
+  }, [
+    handleCloseRunSearch,
+    selectedRunId,
+    openedRunId,
+    handleOpenRun,
+    unifiedRunTree,
+    setFolderExpanded,
+    handleSelectBrowseFolderWithRun,
+  ]);
+
   const treeColumnBody = runSearchOpen ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <TreeQuerySearchBar
@@ -1832,6 +1910,7 @@ function TestRun({
         onChipsChange={handleRunSearch}
         placeholder="result: failed · priority: high · free text"
       />
+      {runHiddenByFilter ? <ShowInTreeBanner onShow={handleShowRunInTree} /> : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {runSearchActive
           ? renderRunFolderTree(visibleSearchRunTree, "No matching runs found.", true)
@@ -1846,6 +1925,7 @@ function TestRun({
           tooltip="Only archived runs are shown. Click the toolbar button to go back to the main list."
         />
       ) : null}
+      {runHiddenByFilter ? <ShowInTreeBanner onShow={handleShowRunInTree} /> : null}
       {renderRunFolderTree(visibleRunTree, runTreeEmptyMessage)}
     </div>
   );

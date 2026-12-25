@@ -28,6 +28,17 @@ import CaseTreeCaseRow from "./CaseTreeCaseRow";
 import Tooltip from "./Tooltip";
 import VirtualCaseList from "./VirtualCaseList";
 import {
+  VirtualCaseListRegistryProvider,
+  useVirtualCaseListRegistry,
+} from "../contexts/VirtualCaseListRegistryContext";
+import {
+  findCaseInBuiltTree,
+  rowIsSelectedInList,
+  scheduleRevealScroll,
+  scrollEntityRowIntoView,
+  shouldVirtualizeCaseList,
+} from "../utils/revealEntity";
+import {
   TreeRowGuides,
   TREE_PADDING_PER_LEVEL,
   TREE_ROW_CONTENT_GAP,
@@ -62,7 +73,15 @@ function collectCaseFilePaths(node) {
  *   onMoveCasesToFolder: (filePaths: string[], targetFolderPath: string) => Promise<void>;
  * } | null} [caseSelectionConfig]
  */
-function CaseTree({
+function CaseTree(props) {
+  return (
+    <VirtualCaseListRegistryProvider>
+      <CaseTreeInner {...props} />
+    </VirtualCaseListRegistryProvider>
+  );
+}
+
+function CaseTreeInner({
   tree = [],
   rows = [],
   selectedCaseFilePath = null,
@@ -382,6 +401,22 @@ function CaseTree({
     }
     return base;
   }, [rawTree, hideEmptyNodes, pinningEnabled, pinnedProjectPaths]);
+
+  const virtualCaseListRegistry = useVirtualCaseListRegistry();
+  useEffect(() => {
+    if (!selectedCaseFilePath) return undefined;
+    return scheduleRevealScroll(() => {
+      const loc = findCaseInBuiltTree(treeWithCases, selectedCaseFilePath);
+      if (loc && shouldVirtualizeCaseList(loc.count)) {
+        virtualCaseListRegistry?.scrollToIndexInList(loc.listId, loc.index, {
+          align: "auto",
+          behavior: "auto",
+        });
+        return;
+      }
+      scrollEntityRowIntoView(selectedCaseFilePath);
+    });
+  }, [selectedCaseFilePath, treeWithCases, expanded, virtualCaseListRegistry]);
 
   useEffect(() => {
     if (!forceExpandAll || !treeWithCases.length) return;
@@ -1312,10 +1347,11 @@ function TreeNode({
             listId={pathKey}
             enabled={virtualCasesEnabled}
             renderRow={(c, _index, { virtual }) => {
-              const inMultiSet = caseSelectionSelectedPaths?.has(c.file_path);
-              const isSelected = multiSelectActive
-                ? Boolean(inMultiSet)
-                : selectedCaseFilePath === c.file_path;
+              const isSelected = rowIsSelectedInList(c.file_path, {
+                openPath: selectedCaseFilePath,
+                selectedPaths: caseSelectionSelectedPaths,
+                multiSelectActive,
+              });
               const checked = pickerMode && selectedFilePaths?.has(c.file_path);
               const isRenamingCase = isCaseInRenameSession(c.file_path, renamingCaseSession);
               const renameConflictName =

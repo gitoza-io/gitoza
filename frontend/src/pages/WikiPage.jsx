@@ -4,6 +4,7 @@ import CaseTree from "../components/CaseTree";
 import ConfirmChangesTwoColumnLayout from "../components/ConfirmChangesTwoColumnLayout";
 import { useConfirm } from "../components/ConfirmProvider";
 import HiddenViewBanner from "../components/HiddenViewBanner";
+import ShowInTreeBanner from "../components/ShowInTreeBanner";
 import { useRefetchWhenActive } from "../components/PersistentView";
 import SearchToggleButton from "../components/SearchToggleButton";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
@@ -30,6 +31,13 @@ import {
   wikiFolderFromPath,
   wikiParentFolder,
 } from "../constants/wikiPaths";
+import {
+  entityHiddenByActiveFilter,
+  scheduleRevealScroll,
+  scrollEntityRowIntoView,
+  selectedPathsForOpenEntity,
+  wikiOpenFocusForPage,
+} from "../utils/revealEntity";
 import { useSearchPrefs } from "../hooks/useSearchPrefs";
 import {
   archiveWikiFolder,
@@ -375,17 +383,39 @@ function WikiPage({
       if (!filePath) return;
       await flushAllAutoSavesBeforeSync();
       setSelectedPath(filePath);
+      setSelectedWikiPaths((prev) => selectedPathsForOpenEntity(prev, filePath));
       const folderPath = wikiFolderFromPath(filePath);
       if (folderPath) setSelectedFolderPath(folderPath);
+      const nextFolderFocus = wikiOpenFocusForPage(filePath, openedFolderPath);
+      if (nextFolderFocus) {
+        setOpenedFolderPath(nextFolderFocus);
+      }
       setExpanded((prev) => {
         const next = new Set(prev);
         for (const key of wikiExpandKeysFromFilePath(filePath)) next.add(key);
         return next;
       });
       await loadDetail(filePath);
+      scheduleRevealScroll(() => {
+        scrollEntityRowIntoView(filePath);
+      });
     },
-    [loadDetail],
+    [loadDetail, openedFolderPath],
   );
+
+  const pageHiddenByFilter = entityHiddenByActiveFilter(
+    selectedPath,
+    searchChips.length > 0,
+    pages,
+  );
+
+  const handleShowPageInTree = useCallback(() => {
+    setSearchOpen(false);
+    setSearchChips([]);
+    if (selectedPath) {
+      void handleSelectPage({ file_path: selectedPath });
+    }
+  }, [selectedPath, handleSelectPage]);
 
   // Deep-link from ticket body [[wiki:…]] (or other views): open page then clear pending.
   useEffect(() => {
@@ -454,16 +484,12 @@ function WikiPage({
             return nextKeys;
           });
           setSelectedPath(res.file_path);
+          setSelectedWikiPaths((prev) => selectedPathsForOpenEntity(prev, res.file_path));
           const createdFolder = wikiFolderFromPath(res.file_path);
           if (createdFolder) setSelectedFolderPath(createdFolder);
           await loadDetail(res.file_path);
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              const el = document.querySelector(
-                `[data-case-file-path="${CSS.escape(res.file_path)}"]`,
-              );
-              el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-            });
+          scheduleRevealScroll(() => {
+            scrollEntityRowIntoView(res.file_path);
           });
         } else {
           setPages(items);
@@ -1106,6 +1132,7 @@ function WikiPage({
             tooltip="Only archived wiki pages are shown. Click the toolbar button to go back to the main tree."
           />
         ) : null}
+        {pageHiddenByFilter ? <ShowInTreeBanner onShow={handleShowPageInTree} /> : null}
         {searchOpen && !archivedViewOpen ? (
           <TreeQuerySearchBar
             searchKeys={wikiSearchKeys()}

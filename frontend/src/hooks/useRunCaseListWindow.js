@@ -124,13 +124,15 @@ export function useRunCaseListWindow({
       }
 
       setTotal(result.total);
-      setItems((prev) => {
-        const next = append ? mergeRunWindowItems(prev, result.items) : result.items;
-        writeCache(queryKeyRef.current, next, result.total);
-        return next;
-      });
+      const next = append
+        ? mergeRunWindowItems(itemsRef.current, result.items)
+        : result.items;
+      itemsRef.current = next;
+      totalRef.current = result.total;
+      setItems(next);
+      writeCache(queryKeyRef.current, next, result.total);
       setError(null);
-      return result;
+      return { ...result, items: next };
     },
     [writeCache],
   );
@@ -309,6 +311,30 @@ export function useRunCaseListWindow({
     error,
     queryKey,
     loadMore,
+    ensureFilePathLoaded: async (filePath) => {
+      const want = String(filePath || "").trim();
+      if (!want) return false;
+      let steps = 0;
+      while (steps < 40) {
+        const cached = windowCacheRef.current.get(queryKeyRef.current);
+        const current = cached?.items ?? itemsRef.current;
+        if (current.some((row) => row?.file_path === want)) return true;
+        if (!canFetchNow()) return false;
+        const totalNow = cached?.total ?? totalRef.current;
+        if (current.length === 0 && totalNow === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          steps += 1;
+          continue;
+        }
+        if (totalNow > 0 && current.length >= totalNow) return false;
+        const result = await fetchChunk(current.length, { append: current.length > 0 });
+        const next = result?.items ?? [];
+        if (next.some((row) => row?.file_path === want)) return true;
+        if (next.length <= current.length) return false;
+        steps += 1;
+      }
+      return (itemsRef.current || []).some((row) => row?.file_path === want);
+    },
     invalidate,
     invalidateForRun,
     invalidateAll,

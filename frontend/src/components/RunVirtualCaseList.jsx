@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import ContextMenu from "./ContextMenu";
 import RepositoryCaseListHeader from "./RepositoryCaseListHeader";
@@ -10,6 +10,7 @@ import {
 } from "../constants/virtualCaseList";
 import { useCaseRowSelection } from "../hooks/useCaseRowSelection";
 import { browseColumnNoSelect, flexFillScroll } from "../utils/layoutClasses";
+import { rowIsSelectedInList, scrollEntityRowIntoView } from "../utils/revealEntity";
 
 const LOAD_MORE_THRESHOLD_PX = 240;
 
@@ -99,6 +100,24 @@ function RunVirtualCaseList({
     }
   }, [loadingMore]);
 
+  const lastScrolledCaseRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!selectedCaseFilePath) {
+      lastScrolledCaseRef.current = null;
+      return;
+    }
+    const index = displayCases.findIndex((c) => c.file_path === selectedCaseFilePath);
+    if (index < 0) return;
+    const signature = `${selectedCaseFilePath}\0${index}\0${displayCases.length}`;
+    if (lastScrolledCaseRef.current === signature) return;
+    lastScrolledCaseRef.current = signature;
+    if (shouldVirtualize) {
+      virtualizer.scrollToIndex(index, { align: "auto" });
+      return;
+    }
+    scrollEntityRowIntoView(selectedCaseFilePath);
+  }, [selectedCaseFilePath, displayCases, shouldVirtualize, virtualizer]);
+
   useEffect(() => {
     if (!contextMenu) return;
     const close = () => setContextMenu(null);
@@ -119,10 +138,11 @@ function RunVirtualCaseList({
 
   const renderCaseRow = useCallback(
     (c) => {
-      const inMultiSet = caseSelectionConfig?.selectedPaths?.has(c.file_path);
-      const isSelected = multiSelectActive
-        ? Boolean(inMultiSet)
-        : selectedCaseFilePath === c.file_path;
+      const isSelected = rowIsSelectedInList(c.file_path, {
+        openPath: selectedCaseFilePath,
+        selectedPaths: caseSelectionConfig?.selectedPaths,
+        multiSelectActive,
+      });
       const rowRunId = c.run_id ?? defaultRunId;
       const rowOnSetResult =
         onSetResult && rowRunId

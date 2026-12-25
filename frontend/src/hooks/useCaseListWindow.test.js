@@ -512,4 +512,29 @@ describe("useCaseListWindow", () => {
     expect(latest.items).toEqual([existingCase, movedCase]);
     expect(latest.total).toBe(2);
   });
+
+  it("loads more windows until the requested file path appears", async () => {
+    vi.mocked(fetchCaseWindow)
+      .mockResolvedValueOnce({
+        items: [{ file_path: "a.md" }],
+        total: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [{ file_path: "b.md" }],
+        total: 2,
+      });
+
+    await renderHost({
+      repoSlug: "repo-1",
+      folderPath: ".gitoza/test/cases/p",
+    });
+    expect(latest.items.map((row) => row.file_path)).toEqual(["a.md"]);
+
+    let found = false;
+    await act(async () => {
+      found = await latest.ensureFilePathLoaded("b.md");
+    });
+    expect(found).toBe(true);
+    expect(latest.items.map((row) => row.file_path)).toEqual(["a.md", "b.md"]);
+  });
 });
