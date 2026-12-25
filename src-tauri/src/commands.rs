@@ -799,6 +799,51 @@ pub async fn save_case_template(
 }
 
 #[tauri::command]
+pub async fn list_saved_views(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+) -> Result<gitoza_rust_backend::saved_views::SavedViewListResponse, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::list_saved_views(&**state, repo).await
+}
+
+#[tauri::command]
+pub async fn get_saved_view(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+    file_path: String,
+) -> Result<gitoza_rust_backend::saved_views::SavedView, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::get_saved_view(&**state, repo, file_path).await
+}
+
+#[tauri::command]
+pub async fn create_saved_view(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+    payload: gitoza_rust_backend::saved_views::SavedViewWritePayload,
+) -> Result<gitoza_rust_backend::saved_views::SavedView, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::create_saved_view(&**state, repo, payload).await
+}
+
+#[tauri::command]
+pub async fn update_saved_view(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+    file_path: String,
+    payload: gitoza_rust_backend::saved_views::SavedViewWritePayload,
+) -> Result<gitoza_rust_backend::saved_views::SavedView, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::update_saved_view(&**state, repo, file_path, payload).await
+}
+
+#[tauri::command]
+pub async fn delete_saved_view(
+    state: AppStateHandle<'_>,
+    repo: Option<String>,
+    file_path: String,
+) -> Result<serde_json::Value, gitoza_rust_backend::ApiError> {
+    gitoza_rust_backend::ipc_api::delete_saved_view(&**state, repo, file_path).await
+}
+
+#[tauri::command]
 pub async fn capture_pending_changes(
     state: AppStateHandle<'_>,
     repo: Option<String>,

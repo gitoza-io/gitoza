@@ -14,6 +14,7 @@ import { getCasesInGroupedOrder } from "../utils/caseTree";
 import { buildCaseActionPayload } from "../utils/caseCatalogMove";
 import { paginateGroupedCaseListEntries, paginateList } from "../utils/paginateList";
 import { browseColumnNoSelect, flexFillScroll } from "../utils/layoutClasses";
+import { rowIsSelectedInList } from "../utils/revealEntity";
 import {
   countSelectedUnderDirectory,
   formatPickerSelectionLabel,
@@ -196,12 +197,13 @@ function RepositoryPaginatedCaseList({
 
   const renderCaseRow = useCallback(
     (c) => {
-      const inMultiSet = caseSelectionConfig?.selectedPaths?.has(c.file_path);
       const isSelected = pickerMode
         ? selectedCaseFilePath === c.file_path
-        : multiSelectActive
-          ? Boolean(inMultiSet)
-          : selectedCaseFilePath === c.file_path;
+        : rowIsSelectedInList(c.file_path, {
+            openPath: selectedCaseFilePath,
+            selectedPaths: caseSelectionConfig?.selectedPaths,
+            multiSelectActive,
+          });
       const dragPaths =
         multiSelectActive &&
         caseSelectionConfig?.selectedPaths?.has(c.file_path) &&

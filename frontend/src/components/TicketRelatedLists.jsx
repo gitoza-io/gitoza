@@ -11,6 +11,7 @@ import {
   linkRunRequirement,
   unlinkRunRequirement,
 } from "../services/api";
+import RunExecutionInline from "./RunExecutionInline";
 
 const CASE_SEARCH_INPUT_CLS =
   "box-border h-8 min-h-[2rem] w-full min-w-0 rounded border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-400/40 dark:border-slate-500 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/30";
@@ -599,11 +600,12 @@ export function LinkedRuns({ ticketId, repoSlug, onNavigateToRun = null, editabl
                       e.preventDefault();
                       handleLink(r);
                     }}
-                    className="flex w-full items-baseline gap-2 px-2 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
-                    <span className="truncate text-slate-800 dark:text-slate-200">
+                    <span className="min-w-0 flex-1 truncate text-slate-800 dark:text-slate-200">
                       {r.name || r.run_id}
                     </span>
+                    <RunExecutionInline run={r} />
                   </button>
                 </li>
               ))}
@@ -618,34 +620,44 @@ export function LinkedRuns({ ticketId, repoSlug, onNavigateToRun = null, editabl
         <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">None</p>
       ) : (
         <ul className="mt-2 space-y-1">
-          {runs.map((r) => (
-            <li key={r.run_id} className="flex items-center gap-1">
-              {onNavigateToRun && r.run_id ? (
-                <button
-                  type="button"
-                  onClick={() => onNavigateToRun(r)}
-                  className="flex min-w-0 flex-1 items-baseline gap-2 rounded px-2 py-1 text-left text-sm text-slate-800 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <span className="truncate">{r.name || r.run_id}</span>
-                </button>
-              ) : (
-                <div className="min-w-0 flex-1 rounded px-2 py-1 text-sm text-slate-800 dark:text-slate-200">
-                  <span>{r.name || r.run_id}</span>
-                </div>
-              )}
-              {editable ? (
-                <button
-                  type="button"
-                  disabled={busyId === r.run_id}
-                  onClick={() => handleUnlink(r)}
-                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                  aria-label={`Unlink ${r.name || r.run_id}`}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              ) : null}
-            </li>
-          ))}
+          {runs.map((r) => {
+            const rowInner = (
+              <>
+                <span className="min-w-0 flex-1 truncate text-left text-sm font-medium text-slate-800 dark:text-slate-200">
+                  {r.name || r.run_id}
+                </span>
+                <RunExecutionInline run={r} />
+              </>
+            );
+            return (
+              <li key={r.run_id} className="flex items-center gap-1">
+                {onNavigateToRun && r.run_id ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToRun(r)}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    {rowInner}
+                  </button>
+                ) : (
+                  <div className="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5">
+                    {rowInner}
+                  </div>
+                )}
+                {editable ? (
+                  <button
+                    type="button"
+                    disabled={busyId === r.run_id}
+                    onClick={() => handleUnlink(r)}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    aria-label={`Unlink ${r.name || r.run_id}`}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { FolderCog, LayoutTemplate, Loader2, Undo2, File } from "lucide-react";
+import { FolderCog, LayoutTemplate, Loader2, Star, Undo2, File } from "lucide-react";
 import SidebarRow from "./SidebarRow";
 import ChangeStatusBadge from "./ChangeStatusBadge";
 import CaseRowLabel from "./CaseRowLabel";
@@ -239,6 +239,23 @@ function ChangelistRow({
         label={<span className="truncate text-sm">{templateDisplayName(entry.path)}</span>}
         right={rowActions({
           discardLabel: `Discard changes in "${templateDisplayName(entry.path)}"`,
+          onDiscard: onDiscardEntry ? () => onDiscardEntry(entry) : null,
+          discardDisabled,
+        })}
+        onClick={() => onSelectOther(entry.path)}
+      />
+    );
+  }
+
+  if (entry.kind === "view") {
+    return (
+      <SidebarRow
+        className="group"
+        selected={selectionKind === "other" && selectedOtherPath === entry.path}
+        icon={<Star className="h-4 w-4 text-amber-500 dark:text-amber-400" />}
+        label={<span className="truncate text-sm">{entry.title || entry.label || entry.path}</span>}
+        right={rowActions({
+          discardLabel: `Discard changes in "${entry.title || entry.label || entry.path}"`,
           onDiscard: onDiscardEntry ? () => onDiscardEntry(entry) : null,
           discardDisabled,
         })}

@@ -41,7 +41,7 @@ export function ReleaseLinkContent({
       <button
         type="button"
         onClick={() => onNavigateToRelease(id)}
-        className="max-w-[14rem] truncate text-xs text-indigo-600 underline decoration-indigo-400/60 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+        className="max-w-[14rem] truncate text-xs leading-tight text-indigo-600 underline decoration-indigo-400/60 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
       >
         {label}
       </button>
@@ -50,7 +50,7 @@ export function ReleaseLinkContent({
 
   return (
     <span
-      className={`max-w-[14rem] truncate text-xs ${
+      className={`max-w-[14rem] truncate text-xs leading-tight ${
         loading
           ? "text-slate-400"
           : resolved

@@ -2,7 +2,11 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Check, X } from "lucide-react";
 import { FieldCombobox } from "./CaseCustomFields";
 import { MetadataFieldEdit } from "./MetadataField";
-import { paramValuesForKey, resolveCanonicalParamKey } from "../utils/caseFilters";
+import {
+  isReservedCustomFieldKey,
+  paramValuesForKey,
+  resolveCanonicalParamKey,
+} from "../utils/caseFilters";
 
 const PARAM_SUGGESTION_LIMIT = 50;
 
@@ -98,6 +102,10 @@ function ParamKeyValueComposer({
       setDuplicateKeyError("Key is required");
       return;
     }
+    if (isReservedCustomFieldKey(key)) {
+      setDuplicateKeyError("Key is reserved");
+      return;
+    }
     if (!val) return;
     if (checkDuplicate(key)) {
       setDuplicateKeyError("Key already used");
@@ -136,7 +144,12 @@ function ParamKeyValueComposer({
             if (duplicateKeyError) setDuplicateKeyError("");
           }}
           onCommit={(nextKey) => {
-            if (checkDuplicate(resolveCanonicalParamKey(nextKey, persistedKeys))) {
+            const resolved = resolveCanonicalParamKey(nextKey, persistedKeys);
+            if (isReservedCustomFieldKey(resolved)) {
+              setDuplicateKeyError("Key is reserved");
+              return;
+            }
+            if (checkDuplicate(resolved)) {
               setDuplicateKeyError("Key already used");
             }
           }}

@@ -11,9 +11,9 @@ use rusqlite::{params, Connection};
 
 use crate::{
     atomic_write_file, file_rel_from_repo, insert_comments_into_fm, is_valid_case_id,
-    is_valid_project_name, json_path_for_param_key, merge_param_values_into_map, models,
-    normalize_params_for_storage, normalize_tags_for_storage, params_to_yaml_value,
-    parse_comments_from_yaml_value, write_full_yaml,
+    insert_custom_fields_into_fm, is_valid_project_name, json_path_for_param_key,
+    merge_param_values_into_map, models, normalize_params_for_storage, normalize_tags_for_storage,
+    parse_comments_from_yaml_value, parse_custom_fields_from_front_matter, write_case_ticket_yaml,
 };
 use indexmap::IndexMap;
 
@@ -809,6 +809,7 @@ fn parse_tags(map: &BTreeMap<String, serde_yaml::Value>) -> Vec<String> {
 }
 
 fn parse_ticket_from_front_matter(
+    map: &serde_yaml::Mapping,
     lower: BTreeMap<String, serde_yaml::Value>,
     body: String,
     raw: String,
@@ -822,11 +823,7 @@ fn parse_ticket_from_front_matter(
     let ticket_type = yaml_str(&lower, "type")
         .map(|s| s.to_lowercase())
         .unwrap_or_else(|| "task".to_string());
-    let params = lower
-        .get("params")
-        .map(crate::parse_params_from_yaml_value)
-        .map(normalize_params_for_storage)
-        .unwrap_or_default();
+    let params = parse_custom_fields_from_front_matter(map);
 
     models::YamlTicketDetail {
         ticket_id,
@@ -879,9 +876,9 @@ pub(crate) fn read_ticket_yaml(path: &Path) -> Result<Option<models::YamlTicketD
         _ => return Ok(None),
     };
     let mut lower = BTreeMap::<String, serde_yaml::Value>::new();
-    for (k, v) in map {
+    for (k, v) in &map {
         if let serde_yaml::Value::String(s) = k {
-            lower.insert(s.to_lowercase(), v);
+            lower.insert(s.to_lowercase(), v.clone());
         }
     }
     let default_id = path
@@ -890,6 +887,7 @@ pub(crate) fn read_ticket_yaml(path: &Path) -> Result<Option<models::YamlTicketD
         .unwrap_or("")
         .to_string();
     Ok(Some(parse_ticket_from_front_matter(
+        &map,
         lower,
         body,
         raw,
@@ -968,9 +966,7 @@ pub(crate) fn ticket_detail_to_front_matter(
             fm.insert("parent".to_string(), serde_yaml::Value::String(v.clone()));
         }
     }
-    if !d.params.is_empty() {
-        fm.insert("params".to_string(), params_to_yaml_value(&d.params));
-    }
+    insert_custom_fields_into_fm(&mut fm, &d.params);
     insert_comments_into_fm(&mut fm, &d.comments);
     fm
 }
@@ -1721,7 +1717,7 @@ pub(crate) fn write_ticket_yaml_file(
     fm: &IndexMap<String, serde_yaml::Value>,
     body: &str,
 ) -> Result<()> {
-    write_full_yaml(path, fm, body)
+    write_case_ticket_yaml(path, fm, body)
 }
 
 #[allow(dead_code)]
@@ -1854,6 +1850,41 @@ mod tests {
     }
 
     #[test]
+    fn read_ticket_yaml_dual_reads_legacy_and_flat_custom_fields() {
+        let dir = temp_dir("ticket_custom_fields");
+        let legacy = dir.join("legacy.md");
+        fs::write(
+            &legacy,
+            "---\ntitle: Legacy\nparams:\n  team: platform\n---\nBody\n",
+        )
+        .unwrap();
+        let parsed = read_ticket_yaml(&legacy).unwrap().unwrap();
+        assert_eq!(parsed.params.get("team").map(String::as_str), Some("platform"));
+
+        let flat = dir.join("flat.md");
+        fs::write(
+            &flat,
+            "---\ntitle: Flat\nTeam: qa\nstatus: open\n---\nBody\n",
+        )
+        .unwrap();
+        let parsed = read_ticket_yaml(&flat).unwrap().unwrap();
+        assert_eq!(parsed.params.get("Team").map(String::as_str), Some("qa"));
+        assert!(!parsed.params.contains_key("status"));
+
+        let sprint = dir.join("sprint.md");
+        fs::write(
+            &sprint,
+            "---\ntitle: Sprint ticket\nstatus: open\nsprint: sprint-11\n---\nBody\n",
+        )
+        .unwrap();
+        let parsed = read_ticket_yaml(&sprint).unwrap().unwrap();
+        assert_eq!(
+            parsed.params.get("sprint").map(String::as_str),
+            Some("sprint-11")
+        );
+    }
+
+    #[test]
     fn ticket_detail_to_front_matter_omits_ticket_id() {
         let detail = models::YamlTicketDetail {
             ticket_id: "DEMO-1".to_string(),
@@ -1876,6 +1907,7 @@ mod tests {
         };
         let fm = ticket_detail_to_front_matter(&detail);
         assert!(!fm.contains_key("ticket_id"));
+        assert!(!fm.contains_key("params"));
         assert_eq!(
             fm.get("title"),
             Some(&serde_yaml::Value::String("Demo".to_string()))
@@ -2554,32 +2586,26 @@ mod tests {
     }
 
     #[test]
-    fn write_ticket_drops_legacy_sprint_yaml_key() {
+    fn write_ticket_keeps_sprint_as_custom_field() {
+        let dir = temp_dir("ticket_sprint_custom");
+        let file = dir.join("DEMO-1.md");
         let raw = "---\ntitle: Demo\ntype: task\nstatus: open\npriority: medium\nsprint: old-sprint\n---\nBody\n";
-        let detail = models::YamlTicketDetail {
-            ticket_id: "DEMO-1".to_string(),
-            title: Some("Demo".to_string()),
-            tags: vec![],
-            ticket_type: Some("task".to_string()),
-            status: Some("open".to_string()),
-            priority: Some("medium".to_string()),
-            file_path: ".gitoza/tasks/tickets/demo/DEMO-1.md".to_string(),
-            body: "Body".to_string(),
-            raw: raw.to_string(),
-            updated_at: None,
-            updated_by: None,
-            assigned_to: None,
-            reporter: None,
-            release: None,
-            parent: None,
-            comments: vec![],
-            params: BTreeMap::new(),
-        };
+        fs::write(&file, raw).unwrap();
+
+        let detail = read_ticket_yaml(&file).unwrap().expect("parsed");
+        assert_eq!(
+            detail.params.get("sprint").map(String::as_str),
+            Some("old-sprint")
+        );
         let desired = ticket_detail_to_front_matter(&detail);
-        let existing = crate::parse_front_matter_mapping(raw).expect("parse fm");
-        let merged = crate::merge_front_matter_canonical_order(existing, &desired);
-        assert!(!merged.contains_key(serde_yaml::Value::String("sprint".to_string())));
-        let emitted = serde_yaml::to_string(&serde_yaml::Value::Mapping(merged)).unwrap();
-        assert!(!emitted.contains("sprint:"));
+        crate::write_case_ticket_from_existing_raw(&file, raw, &desired, "Body").unwrap();
+
+        let emitted = fs::read_to_string(&file).unwrap();
+        assert!(emitted.contains("sprint: old-sprint"));
+        let reparsed = read_ticket_yaml(&file).unwrap().expect("reparsed");
+        assert_eq!(
+            reparsed.params.get("sprint").map(String::as_str),
+            Some("old-sprint")
+        );
     }
 }

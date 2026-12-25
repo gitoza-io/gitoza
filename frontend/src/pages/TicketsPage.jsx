@@ -3,6 +3,7 @@ import { Archive, ArrowLeft, FilePlus2, FolderOpen, ListTodo, RotateCcw, Trash2 
 import CaseTree from "../components/CaseTree";
 import ConfirmChangesTwoColumnLayout from "../components/ConfirmChangesTwoColumnLayout";
 import HiddenViewBanner from "../components/HiddenViewBanner";
+import ShowInTreeBanner from "../components/ShowInTreeBanner";
 import { useRefetchWhenActive } from "../components/PersistentView";
 import SearchToggleButton from "../components/SearchToggleButton";
 import SidebarSection, {
@@ -15,6 +16,14 @@ import TitleBarAddButton from "../components/TitleBarAddButton";
 import Tooltip from "../components/Tooltip";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import TreeToolbar from "../components/TreeToolbar";
+import PersonalSavedSearchList from "../components/PersonalSavedSearchList";
+import SavedViewDetailPanel from "../components/SavedViewDetailPanel";
+import SavedViewsCatalog from "../components/SavedViewsCatalog";
+import ViewsToggleButton from "../components/ViewsToggleButton";
+import { usePersonalSavedSearches } from "../hooks/usePersonalSavedSearches";
+import { useTeamSavedViews } from "../hooks/useTeamSavedViews";
+import { savedViewFiltersToChips } from "../utils/savedViewFilters";
+import { TICKETS_ROOT } from "../constants/ticketPaths";
 import ReleaseTicketStatusPills from "../components/ReleaseTicketStatusPills";
 import SortDropdown from "../components/SortDropdown";
 import TicketListRowMeta from "../components/TicketListRowMeta";
@@ -25,6 +34,7 @@ import {
   projectFocusForTicketOpen,
   ticketProjectFromPath,
 } from "../constants/ticketPaths";
+import { entityHiddenByActiveFilter } from "../utils/revealEntity";
 import { usePinnedProjects } from "../hooks/usePinnedProjects";
 import {
   createTicket,
@@ -100,6 +110,12 @@ function TicketsPage({
   gitProfileVersion = 0,
   pendingOpenTicket = null,
   onPendingOpenTicketConsumed = null,
+  pendingApplySavedView = null,
+  onPendingApplySavedViewConsumed = null,
+  onGotoSavedView = null,
+  ticketsModuleEnabled = true,
+  casesModuleEnabled = true,
+  reviewEnabled = true,
   onNavigateToCase = null,
   onNavigateToRun = null,
   onNavigateToRelease = null,
@@ -108,6 +124,10 @@ function TicketsPage({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchChips, setSearchChips] = useState([]);
   const [archivedViewOpen, setArchivedViewOpen] = useState(false);
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const [selectedViewPath, setSelectedViewPath] = useState(null);
+  const personalSaves = usePersonalSavedSearches(activeRepoSlug, "tickets");
+  const teamViews = useTeamSavedViews(activeRepoSlug);
   const [projectTree, setProjectTree] = useState([]);
   const [creatingProject, setCreatingProject] = useState(false);
   const [tickets, setTickets] = useState([]);
@@ -292,8 +312,53 @@ function TicketsPage({
       handleCloseSearch();
       return;
     }
+    setViewsOpen(false);
+    setSelectedViewPath(null);
     setSearchOpen(true);
   }, [searchOpen, handleCloseSearch]);
+
+  const handleViewsClick = useCallback(() => {
+    if (viewsOpen) {
+      setViewsOpen(false);
+      setSelectedViewPath(null);
+      return;
+    }
+    if (searchOpen) handleCloseSearch();
+    if (archivedViewOpen) setArchivedViewOpen(false);
+    setViewsOpen(true);
+  }, [viewsOpen, searchOpen, archivedViewOpen, handleCloseSearch]);
+
+  const selectedView = useMemo(
+    () => teamViews.views.find((v) => v.file_path === selectedViewPath) || null,
+    [teamViews.views, selectedViewPath],
+  );
+
+  const closeViewsCatalog = useCallback(() => {
+    setViewsOpen(false);
+    setSelectedViewPath(null);
+  }, []);
+
+  const handleAddTeamFilter = useCallback(async () => {
+    const created = await teamViews.createView({
+      name: "New team filter",
+      entity: "tickets",
+      project: null,
+      filters: {},
+      body: "",
+    });
+    if (created?.file_path) setSelectedViewPath(created.file_path);
+  }, [teamViews]);
+
+  const handleGotoSavedView = useCallback(
+    (view) => {
+      closeViewsCatalog();
+      onGotoSavedView?.({
+        ...view,
+        chips: savedViewFiltersToChips(view.filters, view.entity),
+      });
+    },
+    [closeViewsCatalog, onGotoSavedView],
+  );
 
   const handleStatusQuickFilter = useCallback(
     (statusOrNull) => {
@@ -554,6 +619,14 @@ function TicketsPage({
         ? filePath.slice(0, filePath.lastIndexOf("/"))
         : null;
       if (projectPath) setSelectedFolderPath(projectPath);
+      const project = ticketProjectFromPath(filePath);
+      if (project) {
+        setExpanded((prev) => {
+          const next = new Set(prev);
+          next.add(project);
+          return next;
+        });
+      }
       await loadDetail(filePath);
     },
     [loadDetail],
@@ -595,12 +668,42 @@ function TicketsPage({
     [handleSelectTicket, loadDetail],
   );
 
+  const ticketHiddenByFilter = entityHiddenByActiveFilter(
+    selectedPath,
+    searchChips.length > 0,
+    tickets,
+  );
+
+  const handleShowTicketInTree = useCallback(() => {
+    setSearchOpen(false);
+    setSearchChips([]);
+    if (selectedPath) {
+      handleOpenTicket({ file_path: selectedPath });
+    }
+  }, [selectedPath, handleOpenTicket]);
+
   // Deep-link from case requirement (or other views): open ticket then clear pending.
   useEffect(() => {
     if (!pendingOpenTicket?.file_path) return;
     handleOpenTicket(pendingOpenTicket);
     onPendingOpenTicketConsumed?.();
   }, [pendingOpenTicket, handleOpenTicket, onPendingOpenTicketConsumed]);
+
+  useEffect(() => {
+    if (!pendingApplySavedView || pendingApplySavedView.entity !== "tickets") return;
+    const chips = pendingApplySavedView.chips || [];
+    setViewsOpen(false);
+    setSelectedViewPath(null);
+    setArchivedViewOpen(false);
+    if (pendingApplySavedView.project) {
+      const dir = `${TICKETS_ROOT}/${pendingApplySavedView.project}`;
+      setOpenedProjectPath(dir);
+      setSelectedFolderPath(dir);
+    }
+    setSearchChips(chips);
+    setSearchOpen(true);
+    onPendingApplySavedViewConsumed?.();
+  }, [pendingApplySavedView, onPendingApplySavedViewConsumed]);
 
   /**
    * Instant create: write YAML with auto id, then open detail (title focused).
@@ -754,6 +857,8 @@ function TicketsPage({
 
   const handleOpenArchivedView = useCallback(() => {
     if (searchOpen) handleCloseSearch();
+    setViewsOpen(false);
+    setSelectedViewPath(null);
     setOpenedProjectPath(null);
     setCreatingProject(false);
     clearTicketSelection();
@@ -943,6 +1048,9 @@ function TicketsPage({
       ariaLabelWhenClosed="Filter tickets"
     />
   );
+  const viewsButton = (
+    <ViewsToggleButton isOpen={viewsOpen} onClick={handleViewsClick} />
+  );
 
   const statusQuickFilters =
     openedProjectPath != null && !archivedViewOpen ? (
@@ -1007,9 +1115,13 @@ function TicketsPage({
       <div className="flex min-w-0 max-w-full items-center gap-1">
         {statusQuickFilters}
         {searchButton}
+        {viewsButton}
       </div>
     ) : (
-      searchButton
+      <div className="flex items-center gap-1">
+        {searchButton}
+        {viewsButton}
+      </div>
     );
 
   const archivedButton = (
@@ -1141,17 +1253,53 @@ function TicketsPage({
             tooltip="Only archived ticket projects are shown. Click the toolbar button to go back to the main tree."
           />
         ) : null}
-        {searchOpen && !archivedViewOpen ? (
-          <TreeQuerySearchBar
-            searchKeys={effectiveTicketSearchKeys}
-            filterOptions={ticketFilterOptions}
-            chips={searchChips}
-            onChipsChange={handleSearch}
-            placeholder="priority: high · status: open · free text"
-          />
+        {ticketHiddenByFilter ? <ShowInTreeBanner onShow={handleShowTicketInTree} /> : null}
+        {searchOpen && !archivedViewOpen && !viewsOpen ? (
+          <>
+            <TreeQuerySearchBar
+              searchKeys={effectiveTicketSearchKeys}
+              filterOptions={ticketFilterOptions}
+              chips={searchChips}
+              onChipsChange={handleSearch}
+              placeholder="priority: high · status: open · free text"
+            />
+            <PersonalSavedSearchList
+              saves={personalSaves.saves}
+              chips={searchChips}
+              searchKeys={effectiveTicketSearchKeys}
+              onApply={(chips) => {
+                setSearchChips(chips || []);
+                setSearchOpen(true);
+              }}
+              onSave={personalSaves.saveCurrent}
+              onRemove={personalSaves.removeSave}
+            />
+          </>
         ) : null}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="min-h-0 flex-1 overflow-hidden">{treeBody}</div>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {viewsOpen ? (
+              <SavedViewsCatalog
+                views={teamViews.views}
+                selectedPath={selectedViewPath}
+                ticketsEnabled={ticketsModuleEnabled}
+                casesEnabled={casesModuleEnabled}
+                onSelect={(view) => {
+                  setSelectedViewPath(view.file_path);
+                }}
+                onGoto={handleGotoSavedView}
+                onAdd={() => {
+                  void handleAddTeamFilter();
+                }}
+                onDelete={async (view) => {
+                  await teamViews.removeView(view.file_path);
+                  if (selectedViewPath === view.file_path) setSelectedViewPath(null);
+                }}
+              />
+            ) : (
+              treeBody
+            )}
+          </div>
         </div>
       </div>
       {sidebarFooter != null ? (
@@ -1170,7 +1318,20 @@ function TicketsPage({
       storageKeys={{ sidebarWidth: "tickets.col.sidebarWidth" }}
       sidebarColumn={listColumn}
       detailColumn={
-        selectedPath || !(selectedFolderPath && selectedProject && !archivedViewOpen) ? (
+        viewsOpen && selectedView ? (
+          <SavedViewDetailPanel
+            view={selectedView}
+            repoSlug={activeRepoSlug}
+            ticketsEnabled={ticketsModuleEnabled}
+            casesEnabled={casesModuleEnabled}
+            reviewEnabled={reviewEnabled}
+            ticketFilterOptions={ticketFilterOptions}
+            onSave={async (payload) => {
+              if (!selectedView) return;
+              await teamViews.updateView(selectedView.file_path, payload);
+            }}
+          />
+        ) : selectedPath || !(selectedFolderPath && selectedProject && !archivedViewOpen) ? (
           <TicketEditorPanel
             ticketDetail={ticketDetail}
             selectedTicketFilePath={selectedPath}

@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArrowLeft, FileDown, FileUp } from "lucide-react";
 import {
+  collectExpandKeysForFolderPath,
   collectPathKeyForFolderPath,
   findFolderNode,
   getParentDirectoryPath,
   isProjectDirectoryPath,
 } from "../utils/caseTree";
+import {
+  caseProjectOpenFocus,
+  entityHiddenByActiveFilter,
+  mergeExpandKeys,
+  selectedPathsForOpenEntity,
+  scheduleRevealScroll,
+  scrollEntityRowIntoView,
+  scrollFolderRowIntoView,
+} from "../utils/revealEntity";
 import { isArchivedDirectoryPath } from "../constants/casePaths";
 import CaseEditorPanel from "../components/CaseEditorPanel";
 import ProjectOverviewPanel from "../components/ProjectOverviewPanel";
@@ -14,7 +24,15 @@ import TitleBarAddButton from "../components/TitleBarAddButton";
 import TreeToolbar from "../components/TreeToolbar";
 import TreeQuerySearchBar from "../components/TreeQuerySearchBar";
 import HiddenViewBanner from "../components/HiddenViewBanner";
+import ShowInTreeBanner from "../components/ShowInTreeBanner";
 import SearchToggleButton from "../components/SearchToggleButton";
+import PersonalSavedSearchList from "../components/PersonalSavedSearchList";
+import SavedViewDetailPanel from "../components/SavedViewDetailPanel";
+import SavedViewsCatalog from "../components/SavedViewsCatalog";
+import ViewsToggleButton from "../components/ViewsToggleButton";
+import { usePersonalSavedSearches } from "../hooks/usePersonalSavedSearches";
+import { useTeamSavedViews } from "../hooks/useTeamSavedViews";
+import { savedViewFiltersToChips } from "../utils/savedViewFilters";
 import Tooltip from "../components/Tooltip";
 import SidebarSection from "../components/SidebarSection";
 import TestRepositoryThreeColumnLayout from "../components/TestRepositoryThreeColumnLayout";
@@ -114,8 +132,47 @@ function TestRepository({
   onRegisterCaseListWindow,
   onNavigateToTicket = null,
   onNavigateToWiki = null,
+  pendingApplySavedView = null,
+  onPendingApplySavedViewConsumed = null,
+  pendingRevealCasePath = null,
+  onPendingRevealCaseConsumed = null,
+  onGotoSavedView = null,
+  ticketsModuleEnabled = true,
+  casesModuleEnabled = true,
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const [selectedViewPath, setSelectedViewPath] = useState(null);
+  const personalSaves = usePersonalSavedSearches(activeRepoSlug, "cases");
+  const teamViews = useTeamSavedViews(activeRepoSlug);
+  const selectedView = (teamViews.views || []).find((v) => v.file_path === selectedViewPath) || null;
+
+  const closeViewsCatalog = useCallback(() => {
+    setViewsOpen(false);
+    setSelectedViewPath(null);
+  }, []);
+
+  const handleAddTeamFilter = useCallback(async () => {
+    const created = await teamViews.createView({
+      name: "New team filter",
+      entity: "cases",
+      project: null,
+      filters: {},
+      body: "",
+    });
+    if (created?.file_path) setSelectedViewPath(created.file_path);
+  }, [teamViews]);
+
+  const handleGotoSavedView = useCallback(
+    (view) => {
+      closeViewsCatalog();
+      onGotoSavedView?.({
+        ...view,
+        chips: savedViewFiltersToChips(view.filters, view.entity),
+      });
+    },
+    [closeViewsCatalog, onGotoSavedView],
+  );
   const [expanded, setExpanded] = useState(() => new Set());
   const [openedProjectPath, setOpenedProjectPath] = useState(null);
   const [importModeOpen, setImportModeOpen] = useState(false);
@@ -127,7 +184,7 @@ function TestRepository({
   const { pinnedProjectPaths, isPinned, togglePin } = usePinnedProjects(activeRepoSlug, tree);
 
   useEffect(() => {
-    if (!selectedCaseFilePath) setSelectedCasePaths(new Set());
+    setSelectedCasePaths((prev) => selectedPathsForOpenEntity(prev, selectedCaseFilePath));
   }, [selectedCaseFilePath]);
 
   useEffect(() => {
@@ -424,17 +481,19 @@ function TestRepository({
     }
     if (!tree?.length) return;
 
-    let initialPath = null;
+    // Keep an already-open case when leaving search (e.g. opening the team catalog).
     if (selectedCaseFilePath) {
-      initialPath = getParentDirectoryPath(selectedCaseFilePath);
-    } else {
-      try {
-        const last = localStorage.getItem(LAST_FOLDER_STORAGE_KEY);
-        if (last && findFolderNode(tree, last)) initialPath = last;
-      } catch (_) {}
-      if (!initialPath) {
-        initialPath = tree[0]?.directory_path ?? null;
-      }
+      didInitialFolderRef.current = true;
+      return;
+    }
+
+    let initialPath = null;
+    try {
+      const last = localStorage.getItem(LAST_FOLDER_STORAGE_KEY);
+      if (last && findFolderNode(tree, last)) initialPath = last;
+    } catch (_) {}
+    if (!initialPath) {
+      initialPath = tree[0]?.directory_path ?? null;
     }
     if (initialPath) {
       handleSelectBrowseFolder(initialPath);
@@ -466,9 +525,22 @@ function TestRepository({
       handleCloseSearch();
     } else {
       onCloseArchivedView?.();
+      setViewsOpen(false);
+      setSelectedViewPath(null);
       setSearchOpen(true);
     }
   }, [searchOpen, handleCloseSearch, onCloseArchivedView]);
+
+  const handleViewsClick = useCallback(() => {
+    if (viewsOpen) {
+      setViewsOpen(false);
+      setSelectedViewPath(null);
+      return;
+    }
+    handleCloseSearch();
+    if (archivedViewOpen) onCloseArchivedView?.();
+    setViewsOpen(true);
+  }, [viewsOpen, archivedViewOpen, handleCloseSearch, onCloseArchivedView]);
 
   const searchButton = (
     <SearchToggleButton
@@ -478,12 +550,100 @@ function TestRepository({
       ariaLabelWhenClosed="Filter cases"
     />
   );
+  const viewsButton = <ViewsToggleButton isOpen={viewsOpen} onClick={handleViewsClick} />;
+
+  const [revealCasePath, setRevealCasePath] = useState(null);
+  const [revealLoadMiss, setRevealLoadMiss] = useState(false);
+
+  useEffect(() => {
+    if (!pendingRevealCasePath) return;
+    setRevealCasePath(pendingRevealCasePath);
+    setRevealLoadMiss(false);
+    onPendingRevealCaseConsumed?.();
+  }, [pendingRevealCasePath, onPendingRevealCaseConsumed]);
+
+  useEffect(() => {
+    if (!revealCasePath) return;
+    if (!(tree || []).length) return;
+    const parent = getParentDirectoryPath(revealCasePath);
+    const nextProject = caseProjectOpenFocus(revealCasePath, openedProjectPath);
+    if (nextProject) {
+      setOpenedProjectPath(nextProject);
+    }
+    if (parent) {
+      const keys = collectExpandKeysForFolderPath(tree, parent);
+      setExpanded((prev) => mergeExpandKeys(prev, keys));
+      onFolderExpand?.(parent);
+    }
+    let cancelled = false;
+    void (async () => {
+      const found = await caseListWindow.ensureFilePathLoaded(revealCasePath);
+      if (cancelled) return;
+      setRevealLoadMiss(!found);
+      scheduleRevealScroll(() => {
+        if (parent) scrollFolderRowIntoView(parent);
+        scrollEntityRowIntoView(revealCasePath);
+      });
+      setRevealCasePath(null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    revealCasePath,
+    tree,
+    openedProjectPath,
+    selectedFolderPath,
+    caseListWindow.ensureFilePathLoaded,
+    caseListWindow.queryKey,
+    onFolderExpand,
+  ]);
+
+  const caseHiddenByFilter = entityHiddenByActiveFilter(
+    selectedCaseFilePath,
+    Boolean(activeSearchChips?.length) && revealLoadMiss,
+    caseListWindow.items,
+  );
+
+  const handleShowCaseInTree = useCallback(() => {
+    handleCloseSearch();
+    setRevealLoadMiss(false);
+    if (selectedCaseFilePath) {
+      setRevealCasePath(selectedCaseFilePath);
+    }
+  }, [handleCloseSearch, selectedCaseFilePath]);
+
+  useEffect(() => {
+    if (!pendingApplySavedView || pendingApplySavedView.entity !== "cases") return;
+    const chips = pendingApplySavedView.chips || [];
+    setViewsOpen(false);
+    setSelectedViewPath(null);
+    if (pendingApplySavedView.project) {
+      if (!(tree || []).length) return;
+      const match = (tree || []).find((n) => {
+        const name = (n.name || "").replace(/\.gitoza\.test$/i, "");
+        return n.is_project && (n.name === pendingApplySavedView.project || name === pendingApplySavedView.project);
+      });
+      if (match?.directory_path) handleOpenProject(match.directory_path);
+    }
+    onSearchCases?.(chips);
+    setSearchOpen(true);
+    onPendingApplySavedViewConsumed?.();
+  }, [
+    pendingApplySavedView,
+    tree,
+    handleOpenProject,
+    onSearchCases,
+    onPendingApplySavedViewConsumed,
+  ]);
 
   const handleArchivedClick = useCallback(() => {
     if (archivedViewOpen) {
       onCloseArchivedView?.();
     } else {
       handleCloseSearch();
+      setViewsOpen(false);
+      setSelectedViewPath(null);
       onOpenArchivedView?.();
     }
   }, [archivedViewOpen, onOpenArchivedView, onCloseArchivedView, handleCloseSearch]);
@@ -638,7 +798,12 @@ function TestRepository({
         ) : null
       }
       sortButton={null}
-      searchNode={searchButton}
+      searchNode={
+        <div className="flex items-center gap-1">
+          {searchButton}
+          {viewsButton}
+        </div>
+      }
       extraActions={
         <>
           {importButton}
@@ -727,7 +892,25 @@ function TestRepository({
     />
   );
 
-  const treeColumnBody = searchOpen ? (
+  const treeColumnBody = viewsOpen ? (
+    <SavedViewsCatalog
+      views={teamViews.views}
+      selectedPath={selectedViewPath}
+      ticketsEnabled={ticketsModuleEnabled}
+      casesEnabled={casesModuleEnabled}
+      onSelect={(view) => {
+        setSelectedViewPath(view.file_path);
+      }}
+      onGoto={handleGotoSavedView}
+      onAdd={() => {
+        void handleAddTeamFilter();
+      }}
+      onDelete={async (view) => {
+        await teamViews.removeView(view.file_path);
+        if (selectedViewPath === view.file_path) setSelectedViewPath(null);
+      }}
+    />
+  ) : searchOpen ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <TreeQuerySearchBar
         searchKeys={effectiveCaseSearchKeys}
@@ -736,6 +919,18 @@ function TestRepository({
         onChipsChange={handleSearch}
         placeholder="priority: high · tag: smoke · free text"
       />
+      <PersonalSavedSearchList
+        saves={personalSaves.saves}
+        chips={activeSearchChips || []}
+        searchKeys={effectiveCaseSearchKeys}
+        onApply={(chips) => {
+          onSearchCases?.(chips || []);
+          setSearchOpen(true);
+        }}
+        onSave={personalSaves.saveCurrent}
+        onRemove={personalSaves.removeSave}
+      />
+      {caseHiddenByFilter ? <ShowInTreeBanner onShow={handleShowCaseInTree} /> : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {searchActive ? searchSidebarTree : browseFolderTree}
       </div>
@@ -748,6 +943,7 @@ function TestRepository({
           tooltip="Only archived cases are shown. Click the toolbar button to go back to the main tree."
         />
       ) : null}
+      {caseHiddenByFilter ? <ShowInTreeBanner onShow={handleShowCaseInTree} /> : null}
       {browseFolderTree}
     </div>
   );
@@ -844,7 +1040,20 @@ function TestRepository({
     />
   );
 
-  const detailColumn = importModeOpen ? (
+  const detailColumn = viewsOpen && selectedView ? (
+    <SavedViewDetailPanel
+      view={selectedView}
+      repoSlug={activeRepoSlug}
+      ticketsEnabled={ticketsModuleEnabled}
+      casesEnabled={casesModuleEnabled}
+      reviewEnabled={reviewEnabled}
+      caseFilterOptions={filterOptions}
+      onSave={async (payload) => {
+        if (!selectedView) return;
+        await teamViews.updateView(selectedView.file_path, payload);
+      }}
+    />
+  ) : importModeOpen ? (
     <CsvImportPanel
       directory={csvImportDirectory}
       targetFolder={contextTargetFolder}
@@ -899,6 +1108,7 @@ function TestRepository({
         </TreeAreaHoverProvider>
       }
       caseListColumn={caseListColumn}
+      caseListVisible={!viewsOpen}
       detailColumn={detailColumn}
     />
   );

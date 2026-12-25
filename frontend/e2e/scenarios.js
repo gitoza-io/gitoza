@@ -120,6 +120,26 @@ function workspaceFixture({ workplaceMode = "baseline", pendingSync = false } = 
     tree: [{ ...PROJECT_NODE }],
     cases: [CASE_ROW],
     caseDetails: { [CASE_PATH]: CASE_DETAIL },
+    savedViews: [
+      {
+        id: "V-SPRINT",
+        file_path: ".gitoza/filters/V-SPRINT.md",
+        name: "Active sprint",
+        entity: "tickets",
+        project: null,
+        filters: { status: "open", sprint: "33" },
+        body: "",
+      },
+      {
+        id: "V-SMOKE1",
+        file_path: ".gitoza/filters/V-SMOKE1.md",
+        name: "High priority tests",
+        entity: "cases",
+        project: null,
+        filters: { priority: "high" },
+        body: "",
+      },
+    ],
     repoStatus: repoStatus(workplaceMode),
     pending: pendingSync
       ? {
@@ -189,6 +209,7 @@ export function createScenarioState(name = resolveScenarioName()) {
     tree: fixture.tree.map((node) => ({ ...node })),
     cases: fixture.cases.map((row) => ({ ...row })),
     caseDetails: { ...fixture.caseDetails },
+    savedViews: (fixture.savedViews ?? []).map((view) => ({ ...view })),
     repoStatus: { ...fixture.repoStatus },
     pending: {
       files: [...fixture.pending.files],

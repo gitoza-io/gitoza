@@ -31,6 +31,41 @@ test("workspace opens a fixture test case", async ({ page }) => {
   await expect(page.getByText("Sign in with a valid account.")).toBeVisible();
 });
 
+test("team filters catalog opens from Tickets and Test Repository", async ({ page }) => {
+  await openApp(page, "workspace");
+  await expect(page.getByRole("heading", { name: "Tickets" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Filter tickets" }).click();
+  const ticketSearch = page.getByPlaceholder("priority: high · status: open · free text");
+  await expect(ticketSearch).toBeVisible();
+  await ticketSearch.fill("status: open");
+  await ticketSearch.press("Enter");
+  await page.getByRole("button", { name: "Save current" }).click();
+  await page.getByRole("button", { name: "Saved searches" }).click();
+  await expect(page.getByRole("button", { name: "Status: Open", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Team filters" }).click();
+  await expect(page.getByText("Active sprint")).toBeVisible();
+  await expect(page.getByText("High priority tests")).toBeVisible();
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("button", { name: "Team filter name" })).toHaveText("New team filter");
+
+  await page.locator('[aria-label="Open Active sprint"]').click();
+  await expect(page.getByPlaceholder("priority: high · status: open · free text")).toBeVisible();
+
+  await page.getByRole("button", { name: "Team filters" }).click();
+  await page.locator('[aria-label="Open High priority tests"]').click();
+  await expect(page.getByRole("heading", { name: "Test Repository" })).toBeVisible();
+  await expect(page.getByPlaceholder("priority: high · tag: smoke · free text")).toBeVisible();
+
+  await page.getByRole("button", { name: "Login TC-1" }).click();
+  await expect(page.getByRole("button", { name: "Test case title" })).toHaveText("Login");
+  await page.getByRole("button", { name: "Team filters" }).click();
+  await expect(page.getByText("Active sprint")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Login TC-1" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Test case title" })).toHaveText("Login");
+});
+
 test("sidebar can switch Tickets, Wiki, and Test Run", async ({ page }) => {
   await openApp(page, "workspace");
   await expect(page.getByRole("heading", { name: "Tickets" })).toBeVisible();

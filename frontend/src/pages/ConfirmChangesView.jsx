@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FolderCog, LayoutTemplate, Loader2, File } from "lucide-react";
+import { FolderCog, LayoutTemplate, Loader2, File, Star } from "lucide-react";
 import SidebarSection from "../components/SidebarSection";
 import ConfirmChangesChangelist from "../components/ConfirmChangesChangelist";
 import ConfirmChangesTwoColumnLayout from "../components/ConfirmChangesTwoColumnLayout";
@@ -9,6 +9,7 @@ import { useConfirm } from "../components/ConfirmProvider";
 import { useFetchedContent } from "../hooks/useFetchedContent";
 import { TestCaseIcon, TestRunIcon, TicketTypeIcon, WikiPageIcon } from "../components/TestEntityIcons";
 import { isTicketDocPath, ticketLeafIdFromPath } from "../constants/ticketPaths";
+import { isSavedViewPath } from "../constants/savedViewPaths";
 import {
   isWikiGitkeepPath,
   isWikiTrackedPath,
@@ -22,6 +23,7 @@ import {
   discardPendingPaths,
   getFileDiff,
   getTicketDetail,
+  getSavedView,
   getWikiPageDetail,
   getUnstagedDiffFiles,
   listRuns,
@@ -92,7 +94,8 @@ function isKnownConfirmPath(p) {
     isTemplateFile(p) ||
     isTicketFile(p) ||
     isWikiFile(p) ||
-    isConfigFile(p)
+    isConfigFile(p) ||
+    isSavedViewPath(p)
   );
 }
 
@@ -174,6 +177,8 @@ export default function ConfirmChangesView({
   const ticketFiles = useMemo(() => changedFiles.filter(isTicketFile), [changedFiles]);
   const wikiFiles = useMemo(() => changedFiles.filter(isWikiFile), [changedFiles]);
   const configFiles = useMemo(() => changedFiles.filter(isConfigFile), [changedFiles]);
+  const viewFiles = useMemo(() => changedFiles.filter(isSavedViewPath), [changedFiles]);
+  const [viewMetaByPath, setViewMetaByPath] = useState({});
   const otherFiles = useMemo(
     () => changedFiles.filter((p) => !isKnownConfirmPath(p)),
     [changedFiles],
@@ -215,6 +220,8 @@ export default function ConfirmChangesView({
         wikiChanges,
         wikiMetaByPath,
         configFiles,
+        viewFiles,
+        viewMetaByPath,
         otherFiles,
         otherChanges,
         runLabelsByDir,
@@ -230,6 +237,8 @@ export default function ConfirmChangesView({
       wikiChanges,
       wikiMetaByPath,
       configFiles,
+      viewFiles,
+      viewMetaByPath,
       otherFiles,
       otherChanges,
       runLabelsByDir,
@@ -342,6 +351,30 @@ export default function ConfirmChangesView({
       cancelled = true;
     };
   }, [hydrateWikiMeta, wikiPathsForMeta]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!repoSlug || !viewFiles.length) {
+      setViewMetaByPath({});
+      return undefined;
+    }
+    void Promise.all(
+      viewFiles.map(async (path) => {
+        try {
+          const detail = await getSavedView(path, repoSlug);
+          const name = (detail?.name || "").trim();
+          return [path, { name: name || path }];
+        } catch {
+          return [path, { name: path }];
+        }
+      }),
+    ).then((results) => {
+      if (!cancelled) setViewMetaByPath(Object.fromEntries(results));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [repoSlug, viewFiles]);
 
   const applyCaptureSnapshot = useCallback(
     (snapshot, { allowEmpty = false } = {}) => {
@@ -621,6 +654,7 @@ export default function ConfirmChangesView({
     wikiChanges.length > 0 ||
     templateFiles.length > 0 ||
     configFiles.length > 0 ||
+    viewFiles.length > 0 ||
     otherFiles.length > 0 ||
     otherChanges.length > 0;
   const isEmpty = snapshotReady && !hasAnyChanges;
@@ -675,6 +709,8 @@ export default function ConfirmChangesView({
               <LayoutTemplate className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
             ) : isConfigFile(selectedFilePath) ? (
               <FolderCog className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
+            ) : isSavedViewPath(selectedFilePath) ? (
+              <Star className="h-4 w-4 shrink-0 text-amber-500 dark:text-amber-400" />
             ) : isCaseFile(selectedFilePath) ? (
               <TestCaseIcon className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
             ) : (
@@ -710,6 +746,9 @@ export default function ConfirmChangesView({
                 templateDisplayName(selectedFilePath)
               ) : isConfigFile(selectedFilePath) ? (
                 "Project config"
+              ) : isSavedViewPath(selectedFilePath) ? (
+                viewMetaByPath[(selectedFilePath || "").replace(/\\/g, "/")]?.name ||
+                selectedFilePath
               ) : isCaseFile(selectedFilePath) ? (
                 filePath2Breadcrumb(selectedFilePath).join(" › ")
               ) : (
@@ -731,7 +770,7 @@ export default function ConfirmChangesView({
         </>
       ) : (
         <p className="p-4 text-sm text-slate-500 dark:text-slate-400">
-          Select a case, run, ticket, wiki page, template, or project config to view its changes.
+          Select a case, run, ticket, wiki page, team filter, template, or project config to view its changes.
         </p>
       )}
     </div>

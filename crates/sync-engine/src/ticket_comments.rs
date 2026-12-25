@@ -241,8 +241,6 @@ const MANAGED_FM_KEY_ORDER: &[&str] = &[
     "requirement_id",
     "assigned_to",
     "reporter",
-    // Deprecated ticket field: kept so merge drops `sprint:` on write (not emitted).
-    "sprint",
     "release",
     "parent",
     "ticket_id",

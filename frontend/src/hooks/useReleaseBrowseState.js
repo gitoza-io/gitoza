@@ -14,6 +14,7 @@ export const RELEASES_LAST_PATH_KEY = "releases.lastPath";
 export function useReleaseBrowseState({
   tree = [],
   selectedTicketPath = null,
+  selectedTicketReleaseId = null,
   searchOpen = false,
   enabled = true,
   lastPathStorageKey = RELEASES_LAST_PATH_KEY,
@@ -51,12 +52,12 @@ export function useReleaseBrowseState({
   useEffect(() => {
     if (!enabled || searchOpen) return;
     if (selectedTicketPath && tree.length) {
-      const keys = collectExpandKeysForTicket(tree, selectedTicketPath);
+      const keys = collectExpandKeysForTicket(tree, selectedTicketPath, selectedTicketReleaseId);
       if (keys.size) {
         setExpanded((prev) => new Set([...prev, ...keys]));
       }
     }
-  }, [enabled, searchOpen, selectedTicketPath, tree]);
+  }, [enabled, searchOpen, selectedTicketPath, selectedTicketReleaseId, tree]);
 
   useEffect(() => {
     if (!enabled || searchOpen) return;

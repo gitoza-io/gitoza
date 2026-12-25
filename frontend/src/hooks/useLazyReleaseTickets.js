@@ -356,6 +356,80 @@ export function useLazyReleaseTickets(activeRepoSlug) {
     [ticketsByReleaseId],
   );
 
+  const loadMoreReleaseTickets = useCallback(
+    async (releaseId, projectName) => {
+      if (!releaseId || !activeRepoSlug) return ticketsCacheRef.current.get(releaseId) ?? null;
+      const window = ticketsCacheRef.current.get(releaseId);
+      if (!window?.hasMore) return window ?? null;
+      const existing = releaseInFlightRef.current.get(releaseId);
+      if (existing) await existing;
+      const current = ticketsCacheRef.current.get(releaseId);
+      if (!current?.hasMore) return current ?? null;
+      const epoch = cacheEpochRef.current;
+      const sortKey = typeof current.sortKey === "string" ? current.sortKey : "";
+      const [sortBy, sortDir] = sortKey.split("\0");
+      const params = {
+        release: releaseId,
+        limit: TICKET_PAGE_SIZE,
+        offset: current.items.length,
+      };
+      if (projectName) params.project = projectName;
+      if (sortBy) params.sort_by = sortBy;
+      if (sortDir) params.sort_dir = sortDir;
+      const promise = (async () => {
+        try {
+          const res = await getTickets(activeRepoSlug, params);
+          if (epoch !== cacheEpochRef.current) return ticketsCacheRef.current.get(releaseId) ?? null;
+          const items = Array.isArray(res?.items) ? res.items : [];
+          const total = typeof res?.total === "number" ? res.total : current.items.length + items.length;
+          const merged = mergeListPreserveOrder(current.items, items, ticketRowKey);
+          const nextWindow = {
+            items: merged,
+            total,
+            offset: merged.length,
+            hasMore: merged.length < total,
+            loading: false,
+            loadingMore: false,
+            sortKey,
+          };
+          ticketsCacheRef.current.set(releaseId, nextWindow);
+          setTicketsByReleaseId((prev) => ({ ...prev, [releaseId]: nextWindow }));
+          return nextWindow;
+        } catch {
+          return ticketsCacheRef.current.get(releaseId) ?? null;
+        }
+      })();
+      releaseInFlightRef.current.set(releaseId, promise);
+      try {
+        return await promise;
+      } finally {
+        releaseInFlightRef.current.delete(releaseId);
+      }
+    },
+    [activeRepoSlug],
+  );
+
+  const ensureReleaseTicketLoaded = useCallback(
+    async (releaseId, filePath, projectName, options = {}) => {
+      const want = String(filePath || "").trim();
+      if (!releaseId || !want) return false;
+      await ensureReleaseTickets(releaseId, projectName, options);
+      let steps = 0;
+      while (steps < 40) {
+        const window = ticketsCacheRef.current.get(releaseId);
+        const items = window?.items ?? [];
+        if (items.some((t) => t?.file_path === want)) return true;
+        if (!window?.hasMore) return false;
+        await loadMoreReleaseTickets(releaseId, projectName);
+        steps += 1;
+      }
+      return (ticketsCacheRef.current.get(releaseId)?.items ?? []).some(
+        (t) => t?.file_path === want,
+      );
+    },
+    [ensureReleaseTickets, loadMoreReleaseTickets],
+  );
+
   const invalidateRelease = useCallback((releaseId) => {
     if (!releaseId) return;
     ticketsCacheRef.current.delete(releaseId);
@@ -538,6 +612,8 @@ export function useLazyReleaseTickets(activeRepoSlug) {
     reloadProjectReleases,
     invalidateAllProjectReleases,
     ensureReleaseTickets,
+    loadMoreReleaseTickets,
+    ensureReleaseTicketLoaded,
     reloadReleaseTickets,
     clearReleaseTickets,
     getReleaseTickets,

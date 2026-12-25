@@ -9,6 +9,7 @@ import { useCaseRowSelection } from "../hooks/useCaseRowSelection";
 import { getCasesInGroupedOrder } from "../utils/caseTree";
 import { paginateGroupedCaseListEntries, paginateList } from "../utils/paginateList";
 import { browseColumnNoSelect, flexFillScroll } from "../utils/layoutClasses";
+import { rowIsSelectedInList } from "../utils/revealEntity";
 
 /**
  * Paginated flat case list for Test Run / Review run mode (column 2).
@@ -112,10 +113,11 @@ function RunPaginatedCaseList({
 
   const renderCaseRow = useCallback(
     (c) => {
-      const inMultiSet = caseSelectionConfig?.selectedPaths?.has(c.file_path);
-      const isSelected = multiSelectActive
-        ? Boolean(inMultiSet)
-        : selectedCaseFilePath === c.file_path;
+      const isSelected = rowIsSelectedInList(c.file_path, {
+        openPath: selectedCaseFilePath,
+        selectedPaths: caseSelectionConfig?.selectedPaths,
+        multiSelectActive,
+      });
       const rowRunId = c.run_id ?? defaultRunId;
       const rowOnSetResult =
         onSetResult && rowRunId

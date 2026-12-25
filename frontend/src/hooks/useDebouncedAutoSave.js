@@ -50,6 +50,8 @@ export function useDebouncedAutoSave({
   normalizeRef.current = normalize;
   const silentRef = useRef(silent);
   silentRef.current = silent;
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
 
   const saveTailRef = useRef(Promise.resolve());
 
@@ -99,6 +101,9 @@ export function useDebouncedAutoSave({
     const a = JSON.stringify(norm(draftRef.current));
     const b = JSON.stringify(norm(persistedRef.current));
     if (a !== b) {
+      if (!enabledRef.current) {
+        return Promise.resolve();
+      }
       return runSaveChain().catch((e) => {
         console.warn("useDebouncedAutoSave: flush failed", e);
       });

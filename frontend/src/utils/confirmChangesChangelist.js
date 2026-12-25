@@ -5,6 +5,7 @@ import {
   runGroupFallbackLabel,
 } from "./confirmChangesRunGroups";
 import { isTicketDocPath, ticketLeafIdFromPath } from "../constants/ticketPaths";
+import { isSavedViewPath, savedViewIdFromPath } from "../constants/savedViewPaths";
 import {
   isWikiGitkeepPath,
   isWikiTrackedPath,
@@ -92,6 +93,7 @@ export function discardTargetFromChangelistEntry(entry) {
     entry.kind === "wiki" ||
     entry.kind === "template" ||
     entry.kind === "config" ||
+    entry.kind === "view" ||
     entry.kind === "other"
   ) {
     const path = normalizePath(entry.path);
@@ -178,6 +180,8 @@ export function discardTargetFromSection(entries, sectionId) {
  *   wikiChanges?: Array<{ path?: string, status?: string, old_path?: string | null }>;
  *   wikiMetaByPath?: Record<string, { title?: string, page_id?: string }>;
  *   configFiles?: string[];
+ *   viewFiles?: string[];
+ *   viewMetaByPath?: Record<string, { name?: string }>;
  *   otherFiles?: string[];
  *   otherChanges?: Array<{ path?: string, status?: string, old_path?: string | null }>;
  *   runLabelsByDir?: Record<string, string>;
@@ -195,6 +199,8 @@ export function buildConfirmChangelistEntries({
   wikiChanges = [],
   wikiMetaByPath = {},
   configFiles = [],
+  viewFiles = [],
+  viewMetaByPath = {},
   otherFiles = [],
   otherChanges = [],
   runLabelsByDir = {},
@@ -355,6 +361,22 @@ export function buildConfirmChangelistEntries({
     }
   }
 
+  const views = [...viewFiles].map(normalizePath).filter(isSavedViewPath).sort();
+  if (views.length > 0) {
+    entries.push(sectionHeader("views", "Team filters", views.length));
+    for (const path of views) {
+      const id = savedViewIdFromPath(path) || path;
+      const name = (viewMetaByPath[path]?.name || id).trim() || id;
+      entries.push({
+        kind: "view",
+        id: `view:${path}`,
+        path,
+        title: name,
+        label: name,
+      });
+    }
+  }
+
   const statusByOtherPath = new Map();
   for (const change of otherChanges) {
     if (!change?.path) continue;
@@ -416,6 +438,7 @@ export function selectionFromChangelistEntry(entry) {
     entry.kind === "wiki" ||
     entry.kind === "template" ||
     entry.kind === "config" ||
+    entry.kind === "view" ||
     entry.kind === "other"
   ) {
     return {
@@ -440,6 +463,7 @@ export function findFirstSelectableEntry(entries) {
       e.kind === "wiki" ||
       e.kind === "template" ||
       e.kind === "config" ||
+      e.kind === "view" ||
       e.kind === "other",
   );
   return selectionFromChangelistEntry(entry);

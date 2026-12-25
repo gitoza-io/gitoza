@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   collectAssigneesFromCases,
   collectUpdatedByFromCases,
+  isReservedCustomFieldKey,
   mergeAssigneesIntoFilters,
   mergeFilterAssignees,
   mergeFilterUpdatedBy,
@@ -9,6 +10,21 @@ import {
   paramValuesForKey,
   resolveCanonicalParamKey,
 } from "./caseFilters";
+
+describe("isReservedCustomFieldKey", () => {
+  it("rejects built-in frontmatter keys", () => {
+    expect(isReservedCustomFieldKey("status")).toBe(true);
+    expect(isReservedCustomFieldKey(" Priority ")).toBe(true);
+    expect(isReservedCustomFieldKey("case_id")).toBe(true);
+    expect(isReservedCustomFieldKey("params")).toBe(true);
+  });
+
+  it("allows ordinary custom-field keys", () => {
+    expect(isReservedCustomFieldKey("browser")).toBe(false);
+    expect(isReservedCustomFieldKey("environment")).toBe(false);
+    expect(isReservedCustomFieldKey("sprint")).toBe(false);
+  });
+});
 
 describe("resolveCanonicalParamKey", () => {
   it("returns canonical key case-insensitively", () => {

@@ -1160,6 +1160,7 @@ function Review({
     } else if (showCasePanel) {
       detailColumn = (
         <RunCaseDetailPanel
+          key={`${selectedRunId}:${selectedCaseIdInRun}`}
           selectedCaseId={selectedCaseIdInRun}
           runCases={runCases}
           runId={selectedRunId}
@@ -1179,6 +1180,7 @@ function Review({
     } else if (selectedRunId && run) {
       detailColumn = (
         <RunSummaryPanel
+          key={run.run_id}
           run={run}
           runCases={runCases}
           loading={runDetail === undefined}

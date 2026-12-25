@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Archive, Trash2 } from "lucide-react";
 import CaseDragPortal from "./CaseDragPortal";
@@ -15,6 +15,7 @@ import { useCasePointerDrag } from "../hooks/useCasePointerDrag";
 import { useCaseRowSelection } from "../hooks/useCaseRowSelection";
 import { buildCaseActionPayload } from "../utils/caseCatalogMove";
 import { browseColumnNoSelect, flexFillScroll } from "../utils/layoutClasses";
+import { rowIsSelectedInList, scrollEntityRowIntoView } from "../utils/revealEntity";
 import {
   countSelectedUnderDirectory,
   formatPickerSelectionLabel,
@@ -123,6 +124,24 @@ function RepositoryVirtualCaseList({
     }
   }, [loadingMore]);
 
+  const lastScrolledCaseRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!selectedCaseFilePath) {
+      lastScrolledCaseRef.current = null;
+      return;
+    }
+    const index = displayCases.findIndex((c) => c.file_path === selectedCaseFilePath);
+    if (index < 0) return;
+    const signature = `${selectedCaseFilePath}\0${index}\0${displayCases.length}`;
+    if (lastScrolledCaseRef.current === signature) return;
+    lastScrolledCaseRef.current = signature;
+    if (shouldVirtualize) {
+      virtualizer.scrollToIndex(index, { align: "auto" });
+      return;
+    }
+    scrollEntityRowIntoView(selectedCaseFilePath);
+  }, [selectedCaseFilePath, displayCases, shouldVirtualize, virtualizer]);
+
   const getSelectedActionPaths = useCallback(
     (clickedCase) => {
       const clickedPath = clickedCase?.file_path;
@@ -222,12 +241,13 @@ function RepositoryVirtualCaseList({
 
   const renderCaseRow = useCallback(
     (c) => {
-      const inMultiSet = caseSelectionConfig?.selectedPaths?.has(c.file_path);
       const isSelected = pickerMode
         ? selectedCaseFilePath === c.file_path
-        : multiSelectActive
-          ? Boolean(inMultiSet)
-          : selectedCaseFilePath === c.file_path;
+        : rowIsSelectedInList(c.file_path, {
+            openPath: selectedCaseFilePath,
+            selectedPaths: caseSelectionConfig?.selectedPaths,
+            multiSelectActive,
+          });
       const dragPaths =
         multiSelectActive &&
         caseSelectionConfig?.selectedPaths?.has(c.file_path) &&

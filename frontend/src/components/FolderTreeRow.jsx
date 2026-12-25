@@ -258,6 +258,7 @@ function FolderTreeRow({
     <RowTag
       ref={measureRef}
       role={virtualized ? "listitem" : undefined}
+      data-folder-path={node.directory_path || undefined}
       data-folder-drop-container={multiSelectActive && folderDropTarget ? folderDropTarget : undefined}
       className={`${rowClassName} ${isDragOverFolder ? "bg-indigo-100/70 dark:bg-indigo-950/40" : ""}`}
     >

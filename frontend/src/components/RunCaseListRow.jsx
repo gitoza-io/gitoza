@@ -32,7 +32,7 @@ function RunCaseListRow({
   );
 
   return (
-    <Root>
+    <Root data-case-file-path={c.file_path || undefined}>
       <div
         className={`flex min-w-0 w-full select-none ${
           isSelected ? treeRowSelectedFullWidthClass : treeRowHoverFullWidthClass

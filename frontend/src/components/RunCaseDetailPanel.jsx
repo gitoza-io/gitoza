@@ -42,19 +42,34 @@ function RunCaseDetailPanel({
   onOpenWikiPage = null,
 }) {
   const [commentPosting, setCommentPosting] = useState(false);
-  const [localAssignedTo, setLocalAssignedTo] = useState("");
-  const [assignError, setAssignError] = useState("");
   const gitUserName = useGitUserName(repoSlug, gitProfileVersion);
   const selectedCase = runCases.find((c) => c.file_path === selectedCaseId) ?? null;
 
   const storedAssigned = selectedCase?.assigned_to ?? null;
   const displayAssigned = displayRunCaseAssignee(storedAssigned, runAssignedTo);
   const runInheritedDisplay = inheritedRunCaseAssignee(runAssignedTo);
+  const assignKey =
+    runId && selectedCaseId ? `${runId}:${selectedCaseId}` : null;
+
+  const [localAssignedTo, setLocalAssignedTo] = useState(() => displayAssigned);
+  const [assignError, setAssignError] = useState("");
+  /**
+   * Assignee draft has been filled from the current run case (after effect runs).
+   * Without this, a case/run switch can keep the previous draft while the
+   * selected case already changed — autosave would PATCH the wrong assignee.
+   */
+  const [formSyncedKey, setFormSyncedKey] = useState(null);
+  const assignReady = Boolean(assignKey && selectedCase && formSyncedKey === assignKey);
 
   useEffect(() => {
+    if (!assignKey || !selectedCase) {
+      setFormSyncedKey(null);
+      return;
+    }
     setLocalAssignedTo(displayAssigned);
     setAssignError("");
-  }, [selectedCaseId, storedAssigned, runAssignedTo, displayAssigned]);
+    setFormSyncedKey(assignKey);
+  }, [assignKey, selectedCase, displayAssigned]);
 
   const persistedAssign = useMemo(
     () => ({ assignedTo: displayAssigned }),
@@ -73,6 +88,7 @@ function RunCaseDetailPanel({
   const handleAutoSaveAssign = useCallback(
     async (draft) => {
       if (!runId || !selectedCaseId || !onPatchRunCase) return;
+      if (formSyncedKey !== `${runId}:${selectedCaseId}`) return;
       setAssignError("");
       try {
         const stored = storedFromDisplay(draft.assignedTo, runAssignedTo);
@@ -83,12 +99,12 @@ function RunCaseDetailPanel({
         setAssignError(err?.message || "Failed to save assignee");
       }
     },
-    [onPatchRunCase, runId, selectedCaseId, runAssignedTo],
+    [onPatchRunCase, runId, selectedCaseId, runAssignedTo, formSyncedKey],
   );
 
   const { flush: flushAssign } = useDebouncedAutoSave({
-    enabled: !readOnly && !!selectedCaseId && !!onPatchRunCase,
-    key: `${runId}:${selectedCaseId}`,
+    enabled: !readOnly && assignReady && !!onPatchRunCase,
+    key: assignKey,
     draft: draftAssign,
     persisted: persistedAssign,
     normalize: (d) => ({

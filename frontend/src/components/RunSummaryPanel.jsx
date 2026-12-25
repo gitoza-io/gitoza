@@ -90,16 +90,24 @@ function RunSummaryPanel({
   onOpenTicket = null,
   onNavigateToRelease = null,
 }) {
-  const [localDesc, setLocalDesc] = useState("");
-  const [localAssignedTo, setLocalAssignedTo] = useState("");
-  const [localRequirementIds, setLocalRequirementIds] = useState([]);
-  const [localRelease, setLocalRelease] = useState("");
+  const [localDesc, setLocalDesc] = useState(() => run?.description || "");
+  const [localAssignedTo, setLocalAssignedTo] = useState(() => run?.assigned_to || "");
+  const [localRequirementIds, setLocalRequirementIds] = useState(() =>
+    normalizeRequirementIds(run),
+  );
+  const [localRelease, setLocalRelease] = useState(() => normalizeReleaseValue(run?.release));
   const [error, setError] = useState("");
   const [measuredDescHeight, setMeasuredDescHeight] = useState(null);
   const [commentPosting, setCommentPosting] = useState(false);
   const [addingFromCases, setAddingFromCases] = useState(false);
   const [forceShow, setForceShow] = useState(() => new Set());
   const [editingField, setEditingField] = useState(null);
+  /**
+   * Form fields have been filled from the current `run` (after effect runs).
+   * Without this, a run switch can keep the previous run's draft while `run`
+   * already points at the next run — autosave would PATCH the wrong header.
+   */
+  const [formSyncedRunId, setFormSyncedRunId] = useState(null);
   const gitUserName = useGitUserName(repoSlug, gitProfileVersion);
 
   const prevRunKeyRef = useRef(null);
@@ -110,9 +118,14 @@ function RunSummaryPanel({
   const descMeasureRef = useRef(null);
 
   const writable = Boolean(run) && !readOnly;
+  const runDetailReady = Boolean(run?.run_id) && formSyncedRunId === run.run_id;
 
   useEffect(() => {
-    if (!run) return;
+    if (!run?.run_id) {
+      setFormSyncedRunId(null);
+      prevRunKeyRef.current = null;
+      return;
+    }
     const initKey = run.run_id;
     const serverReq = normalizeRequirementIds(run);
     const serverRelease = normalizeReleaseValue(run.release);
@@ -129,9 +142,13 @@ function RunSummaryPanel({
       setError("");
       setForceShow(new Set());
       setEditingField(null);
+      setFormSyncedRunId(initKey);
       return;
     }
-    if (!writable) return;
+    if (!writable) {
+      setFormSyncedRunId(initKey);
+      return;
+    }
     if (run.description !== prevDescRef.current && localDesc === (prevDescRef.current ?? "")) {
       prevDescRef.current = run.description;
       setLocalDesc(run.description || "");
@@ -155,6 +172,7 @@ function RunSummaryPanel({
       prevReleaseRef.current = serverRelease;
       setLocalRelease(serverRelease);
     }
+    setFormSyncedRunId(initKey);
   }, [writable, run, localDesc, localAssignedTo, localRequirementIds, localRelease]);
 
   useEffect(() => {
@@ -209,7 +227,7 @@ function RunSummaryPanel({
     async (draft, runIdFromHook) => {
       setError("");
       const runId = runIdFromHook ?? run?.run_id;
-      if (!runId) return;
+      if (!runId || formSyncedRunId !== runId) return;
       try {
         await onSaveRun?.({
           description: (draft.description || "").trim(),
@@ -222,11 +240,11 @@ function RunSummaryPanel({
         setError(err?.response?.data?.detail || err?.message || "Failed to save");
       }
     },
-    [onSaveRun, run],
+    [onSaveRun, run, formSyncedRunId],
   );
 
   const { flush } = useDebouncedAutoSave({
-    enabled: writable,
+    enabled: writable && runDetailReady,
     key: run?.run_id,
     draft: runDraft,
     persisted: persistedRunDraft,
@@ -241,7 +259,7 @@ function RunSummaryPanel({
   }, [flush]);
 
   const handleAddFromCases = useCallback(async () => {
-    if (!run?.run_id || addingFromCases) return;
+    if (!run?.run_id || addingFromCases || !runDetailReady) return;
     setAddingFromCases(true);
     setError("");
     try {
@@ -278,6 +296,7 @@ function RunSummaryPanel({
     repoSlug,
     addingFromCases,
     onSaveRun,
+    runDetailReady,
   ]);
 
   const handlePostComment = useCallback(
@@ -488,7 +507,7 @@ function RunSummaryPanel({
             if (!next && editingField === "covers") setEditingField(null);
           }}
           linkContent={
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="inline-flex max-w-full flex-wrap items-center gap-1">
               {displayRequirementIds.map((id) => (
                 <TicketIdChip
                   key={id}

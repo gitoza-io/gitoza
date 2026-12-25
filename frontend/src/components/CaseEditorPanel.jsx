@@ -38,6 +38,7 @@ import { normalizeRequirementIds } from "../utils/requirementIds";
 import { useDebouncedAutoSave } from "../hooks/useDebouncedAutoSave";
 import { DEBOUNCE_MS } from "../constants/autoSave";
 import { registerAutoSaveFlush } from "../utils/autoSaveFlushRegistry";
+import { syncedSaveTarget } from "../utils/syncedSaveTarget";
 import UpdatedByLine from "./UpdatedByLine";
 import { isCaseArchived } from "../utils/caseArchived";
 import { getCaseTemplateContent, listCaseTemplates, saveCaseTemplate, saveTestAsset } from "../services/api";
@@ -306,11 +307,15 @@ function CaseEditorPanel({
 
   const handleAutoSave = useCallback(
     async (d) => {
-      if (!caseDetailReady || selectedCaseFilePath !== caseDetail?.file_path) return;
-      if (formSyncedPath !== caseDetail?.file_path) return;
+      const targetPath = syncedSaveTarget({
+        ready: caseDetailReady,
+        syncedPath: formSyncedPath,
+        detailPath: caseDetail?.file_path,
+        selectedPath: selectedCaseFilePath,
+      });
+      if (!targetPath || !onSave) return;
       setError("");
       const tags = (d.tagsStr || "").split(",").map((t) => t.trim()).filter(Boolean);
-      const targetPath = caseDetail.file_path;
       try {
         await onSave({
           file_path: targetPath,
