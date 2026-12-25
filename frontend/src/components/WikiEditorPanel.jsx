@@ -22,6 +22,7 @@ import { copyToClipboard } from "../utils/copyToClipboard.js";
 import { generateAssetFileName } from "../utils/generateAssetFileName";
 import { markdownImageSnippet } from "../utils/markdownImageSnippet";
 import { registerAutoSaveFlush } from "../utils/autoSaveFlushRegistry";
+import { syncedSaveTarget } from "../utils/syncedSaveTarget";
 import { formatWikiPageLink, formatWikiTicketLink } from "../utils/ticketLinks";
 import { wikiFolderFromPath, wikiPageIdFromPath } from "../constants/wikiPaths";
 import {
@@ -187,10 +188,13 @@ function WikiEditorPanel({
 
   const handleAutoSave = useCallback(
     async (d) => {
-      const targetPath = pageDetail?.file_path;
+      const targetPath = syncedSaveTarget({
+        ready: pageDetailReady,
+        syncedPath: formSyncedPath,
+        detailPath: pageDetail?.file_path,
+        selectedPath: selectedPageFilePath,
+      });
       if (!targetPath || !onSave) return;
-      if (!pageDetailReady || selectedPageFilePath !== pageDetail?.file_path) return;
-      if (formSyncedPath !== pageDetail?.file_path) return;
       setError("");
       try {
         await onSave({

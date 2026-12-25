@@ -44,6 +44,7 @@ import { generateAssetFileName } from "../utils/generateAssetFileName";
 import { markdownImageSnippet } from "../utils/markdownImageSnippet";
 import { formatWikiPageLink, formatWikiTicketLink } from "../utils/ticketLinks";
 import { registerAutoSaveFlush } from "../utils/autoSaveFlushRegistry";
+import { syncedSaveTarget } from "../utils/syncedSaveTarget";
 
 const TICKET_TYPE_OPTIONS = ticketTypeEnumOptions();
 
@@ -304,7 +305,12 @@ function TicketEditorPanel({
       // Use the ticket path closed over with this save fn (snapshot on key change /
       // unmount), not the currently selected path — otherwise switching tickets
       // before debounce fires silently drops metadata edits (e.g. release).
-      const targetPath = ticketDetail?.file_path;
+      const targetPath = syncedSaveTarget({
+        ready: ticketDetailReady,
+        syncedPath: formSyncedPath,
+        detailPath: ticketDetail?.file_path,
+        selectedPath: selectedTicketFilePath,
+      });
       if (!targetPath || !onSave) return;
       setError("");
       const tags = (d.tagsStr || "").split(",").map((t) => t.trim()).filter(Boolean);
@@ -326,7 +332,7 @@ function TicketEditorPanel({
         setError(err?.message || "Auto-save failed");
       }
     },
-    [onSave, ticketDetail?.file_path],
+    [onSave, ticketDetail?.file_path, ticketDetailReady, formSyncedPath, selectedTicketFilePath],
   );
 
   const { flush } = useDebouncedAutoSave({
