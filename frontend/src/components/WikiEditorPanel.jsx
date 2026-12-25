@@ -189,6 +189,8 @@ function WikiEditorPanel({
     async (d) => {
       const targetPath = pageDetail?.file_path;
       if (!targetPath || !onSave) return;
+      if (!pageDetailReady || selectedPageFilePath !== pageDetail?.file_path) return;
+      if (formSyncedPath !== pageDetail?.file_path) return;
       setError("");
       try {
         await onSave({
@@ -202,7 +204,7 @@ function WikiEditorPanel({
         setError(err?.message || "Auto-save failed");
       }
     },
-    [onSave, pageDetail?.file_path],
+    [onSave, selectedPageFilePath, pageDetail, pageDetailReady, formSyncedPath],
   );
 
   const { flush, saving } = useDebouncedAutoSave({
