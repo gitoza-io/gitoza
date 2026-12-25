@@ -3238,6 +3238,16 @@ function App() {
                 setPendingOpenRelease({ release_id: id });
                 setActiveView("releases");
               }}
+              onNavigateToTicket={(row) => {
+                if (!row?.file_path) return;
+                setPendingOpenTicket(row);
+                setActiveView("tickets");
+              }}
+              onNavigateToCase={(row) => {
+                if (!row?.file_path) return;
+                setPendingOpenCase(row);
+                setActiveView("explorer");
+              }}
               onNavigateToRun={(row) => {
                 const runId = (row?.run_id || "").trim();
                 if (!runId) return;

@@ -26,6 +26,8 @@ import {
   releaseTreePathForProject,
   releaseTreePathForRelease,
   normalizeReleaseId,
+  linkedTicketMenuFromRelease,
+  ticketRowReleaseValue,
   releaseCacheAction,
 } from "../utils/releaseTree";
 import { parseReleaseId, releaseFileRel } from "../constants/releasePaths";
@@ -90,6 +92,8 @@ function ReleasesPage({
   pendingOpenRelease = null,
   onPendingOpenReleaseConsumed = null,
   onNavigateToRelease = null,
+  onNavigateToTicket = null,
+  onNavigateToCase = null,
   onNavigateToRun = null,
   onNavigateToWiki = null,
 }) {
@@ -1189,15 +1193,35 @@ function ReleasesPage({
   const handleOpenTicket = useCallback(
     async (row) => {
       if (!row?.file_path) return;
+      const rowRelease = ticketRowReleaseValue(row);
+      let releaseId = rowRelease !== undefined ? normalizeReleaseId(rowRelease) : null;
+      if (rowRelease === undefined) {
+        if (!activeRepoSlug) return;
+        try {
+          const preview = await getTicketDetail(row.file_path, activeRepoSlug);
+          releaseId = normalizeReleaseId(preview?.release);
+        } catch {
+          return;
+        }
+      }
+      if (linkedTicketMenuFromRelease(releaseId) === "tickets") {
+        onNavigateToTicket?.(row);
+        return;
+      }
       const detail = await handleSelectTicket(row);
-      const releaseId = normalizeReleaseId(row.release ?? row.release_id ?? detail?.release);
-      if (!releaseId) return;
-      const parsed = parseReleaseId(releaseId);
+      const resolvedReleaseId = normalizeReleaseId(
+        releaseId ?? row.release ?? row.release_id ?? detail?.release,
+      );
+      if (linkedTicketMenuFromRelease(resolvedReleaseId) === "tickets") {
+        onNavigateToTicket?.(row);
+        return;
+      }
+      const parsed = parseReleaseId(resolvedReleaseId);
       if (!parsed) return;
       const nextFocus = releaseFocusForLinkedTicket({
         openedProjectName,
         openedReleaseId,
-        ticketReleaseId: releaseId,
+        ticketReleaseId: resolvedReleaseId,
       });
       if (nextFocus) {
         const prevReleaseId = openedReleaseId;
@@ -1211,21 +1235,23 @@ function ReleasesPage({
         loadProjectReleases(nextFocus.projectName);
       }
       const projectPath = releaseTreePathForProject(parsed.project);
-      const releasePath = releaseTreePathForRelease(releaseId);
+      const releasePath = releaseTreePathForRelease(resolvedReleaseId);
       await handleToggleExpandWithLoad(projectPath, { expandOnly: true });
       if (releasePath) {
         await handleToggleExpandWithLoad(releasePath, { expandOnly: true });
         browseSelectPath(releasePath);
       }
       await ensureReleaseTicketLoaded(
-        releaseId,
+        resolvedReleaseId,
         row.file_path,
         parsed.project,
         ticketListSortRef.current,
       );
     },
     [
+      activeRepoSlug,
       handleSelectTicket,
+      onNavigateToTicket,
       openedProjectName,
       openedReleaseId,
       clearReleaseTickets,
@@ -1332,6 +1358,8 @@ function ReleasesPage({
           repoSlug={activeRepoSlug}
           gitProfileVersion={gitProfileVersion}
           onOpenTicket={handleOpenTicket}
+          onNavigateToCase={onNavigateToCase}
+          onNavigateToRun={onNavigateToRun}
           onNavigateToRelease={onNavigateToRelease}
           onOpenWikiPage={onNavigateToWiki}
           storageSyncConfigured={storageSyncConfigured}
