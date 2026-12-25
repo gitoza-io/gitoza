@@ -22,7 +22,9 @@ export default function WikiPageLink({
     }
     let cancelled = false;
     resolveWikiPageById(repoSlug, id).then((r) => {
-      if (!cancelled) setRow(r);
+      if (!cancelled) {
+        setRow(r);
+      }
     });
     return () => {
       cancelled = true;

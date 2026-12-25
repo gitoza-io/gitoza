@@ -110,9 +110,13 @@ function WikiPage({
   const [pageDetailLoadGeneration, setPageDetailLoadGeneration] = useState(0);
   const [expanded, setExpanded] = useState(() => new Set());
   const selectedPathRef = useRef(null);
+  const openedFolderPathRef = useRef(null);
+  /** Deep-link / cross-folder open: keep this path through stale list reloads. */
+  const retainSelectionPathRef = useRef(null);
   const pagesRef = useRef([]);
   const pageDetailFetchIdRef = useRef(0);
   selectedPathRef.current = selectedPath;
+  openedFolderPathRef.current = openedFolderPath;
   pagesRef.current = pages;
   const { pushHistory } = useSearchPrefs("wiki");
 
@@ -222,6 +226,7 @@ function WikiPage({
   }, [searchOpen, handleCloseSearch, archivedViewOpen]);
 
   const clearPageSelection = useCallback(() => {
+    retainSelectionPathRef.current = null;
     setSelectedPath(null);
     setPageDetail(null);
     setSelectedWikiPaths(new Set());
@@ -282,6 +287,29 @@ function WikiPage({
       const path = selectedPathRef.current;
       if (!path) return;
       const stillThere = (items || []).some((p) => p.file_path === path);
+      if (!stillThere) {
+        // Cross-folder deep link: selected page is outside the open-focused folder
+        // filter — switch focus so the next query includes it instead of clearing.
+        const switchTo = wikiOpenFocusForPage(path, openedFolderPathRef.current);
+        if (switchTo) {
+          setOpenedFolderPath(switchTo);
+          setSearchOpen(false);
+          setSearchChips([]);
+          setExpanded((prev) => {
+            const next = new Set(prev);
+            for (const key of wikiExpandKeysFromFilePath(`${switchTo}/x.md`)) next.add(key);
+            return next;
+          });
+          return;
+        }
+        // Focus already matches the page's folder, but this reload used a stale
+        // (previous folder) list — e.g. view-active fetch that raced the deep-link.
+        if (retainSelectionPathRef.current === path) {
+          return;
+        }
+      } else if (retainSelectionPathRef.current === path) {
+        retainSelectionPathRef.current = null;
+      }
       const action = shouldApplyRefreshedDetail({
         stillThere,
         isEditing: true,
@@ -332,6 +360,7 @@ function WikiPage({
     setPageDetail(null);
     setSelectedFolderPath(null);
     setOpenedFolderPath(null);
+    retainSelectionPathRef.current = null;
     setCreatingFolder(false);
     setCreatingFolderInPath(null);
     setCreatingPageInFolder(null);
@@ -381,7 +410,19 @@ function WikiPage({
     async (row) => {
       const filePath = row?.file_path;
       if (!filePath) return;
+      if (
+        retainSelectionPathRef.current &&
+        retainSelectionPathRef.current !== filePath
+      ) {
+        retainSelectionPathRef.current = null;
+      }
       await flushAllAutoSavesBeforeSync();
+      if (
+        retainSelectionPathRef.current &&
+        retainSelectionPathRef.current !== filePath
+      ) {
+        return;
+      }
       setSelectedPath(filePath);
       setSelectedWikiPaths((prev) => selectedPathsForOpenEntity(prev, filePath));
       const folderPath = wikiFolderFromPath(filePath);
@@ -420,6 +461,8 @@ function WikiPage({
   // Deep-link from ticket body [[wiki:…]] (or other views): open page then clear pending.
   useEffect(() => {
     if (!pendingOpenWiki?.file_path) return;
+    // Pin selection through concurrent view-active reloads (stale folder filter).
+    retainSelectionPathRef.current = pendingOpenWiki.file_path;
     handleSelectPage(pendingOpenWiki);
     onPendingOpenWikiConsumed?.();
   }, [pendingOpenWiki, handleSelectPage, onPendingOpenWikiConsumed]);
